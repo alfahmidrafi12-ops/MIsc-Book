@@ -1,0 +1,257 @@
+{
+  "entities": {
+    "StudentProfile": {
+      "title": "StudentProfile",
+      "description": "Public campus identity profile for a verified student in MISC Students Book.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "schoolId": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-#]+$" },
+        "gradeClass": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "section": { "type": "string", "maxLength": 30 },
+        "bio": { "type": "string", "maxLength": 280 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "coverUrl": { "type": "string", "maxLength": 500 },
+        "badgeIconId": { "type": "string", "maxLength": 128 },
+        "badgeIconUrl": { "type": "string", "maxLength": 500 },
+        "visibility": { "type": "string", "enum": ["campus"] },
+        "postsCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid", "fullName", "schoolId", "gradeClass", "section", "bio",
+        "avatarUrl", "badgeIconId", "badgeIconUrl", "visibility",
+        "postsCount", "createdAt", "updatedAt"
+      ]
+    },
+    "StudentPrivate": {
+      "title": "StudentPrivate",
+      "description": "Owner-only private account information containing student email PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Promoted campus administrator record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "grantedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedByUid", "createdAt"]
+    },
+    "CampusAnnouncement": {
+      "title": "CampusAnnouncement",
+      "description": "Official school announcement published from the Admin Panel.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "message": { "type": "string", "minLength": 2, "maxLength": 600 },
+        "priority": { "type": "string", "enum": ["info", "event", "urgent"] },
+        "authorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "visibility": { "type": "string", "enum": ["campus"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "message", "priority", "authorUid", "authorName", "visibility", "createdAt"]
+    },
+    "CampusPost": {
+      "title": "CampusPost",
+      "description": "A student post, photo, or video reel in the campus feed.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "authorSchoolId": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "authorGrade": { "type": "string", "maxLength": 40 },
+        "authorAvatarUrl": { "type": "string", "maxLength": 500 },
+        "authorBadgeUrl": { "type": "string", "maxLength": 500 },
+        "kind": { "type": "string", "enum": ["photo", "reel", "icon", "text"] },
+        "caption": { "type": "string", "maxLength": 1000 },
+        "feeling": { "type": "string", "maxLength": 60 },
+        "mediaAssetId": { "type": "string", "maxLength": 128 },
+        "externalVideoUrl": { "type": "string", "maxLength": 600 },
+        "videoSourceType": { "type": "string", "enum": ["upload", "youtube", "link", "none"] },
+        "attachedIconUrl": { "type": "string", "maxLength": 500 },
+        "visibility": { "type": "string", "enum": ["campus"] },
+        "likesCount": { "type": "integer" },
+        "viewsCount": { "type": "integer" },
+        "commentsCount": { "type": "integer" },
+        "sharesCount": { "type": "integer" },
+        "isBoosted": { "type": "boolean" },
+        "boostedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "authorUid", "authorName", "authorSchoolId", "authorGrade",
+        "authorAvatarUrl", "authorBadgeUrl", "kind", "caption",
+        "mediaAssetId", "externalVideoUrl", "videoSourceType", "attachedIconUrl",
+        "visibility", "likesCount", "commentsCount", "sharesCount",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "PostLike": {
+      "title": "PostLike",
+      "description": "Represents a single student reaction on a post or reel.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "postId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reaction": { "type": "string", "enum": ["like", "love", "haha", "wow", "clap"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "postId", "createdAt"]
+    },
+    "PostComment": {
+      "title": "PostComment",
+      "description": "A student comment on a post or reel.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "postId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "authorSchoolId": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "authorBadgeUrl": { "type": "string", "maxLength": 500 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "postId", "authorUid", "authorName", "authorSchoolId", "authorBadgeUrl", "text", "createdAt"]
+    },
+    "PostShare": {
+      "title": "PostShare",
+      "description": "Records a student share or link copy action on a post.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "postId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sharedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channel": { "type": "string", "enum": ["copy_link", "repost"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "postId", "sharedByUid", "channel", "createdAt"]
+    },
+    "SavedPost": {
+      "title": "SavedPost",
+      "description": "A post bookmarked by a student in their Saved tab.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "postId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "postId", "createdAt"]
+    },
+    "Friendship": {
+      "title": "Friendship",
+      "description": "Friend request or accepted friendship between two students.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "users": { "type": "array" },
+        "requesterUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["pending", "accepted"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "users", "requesterUid", "recipientUid", "status", "createdAt", "updatedAt"]
+    },
+    "StudentNotification": {
+      "title": "StudentNotification",
+      "description": "Activity notification for likes, comments, shares, and friend requests.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "actorAvatarUrl": { "type": "string", "maxLength": 500 },
+        "type": { "type": "string", "enum": ["like", "comment", "share", "friend_request", "friend_accept"] },
+        "postId": { "type": "string", "maxLength": 128 },
+        "previewText": { "type": "string", "maxLength": 140 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "recipientUid", "actorUid", "actorName", "actorAvatarUrl", "type", "postId", "previewText", "read", "createdAt"]
+    },
+    "MediaAsset": {
+      "title": "MediaAsset",
+      "description": "Compressed photo or avatar/cover asset stored separately from feed lists.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mimeType": { "type": "string", "maxLength": 80 },
+        "kind": { "type": "string", "enum": ["photo", "icon", "video"] },
+        "isChunked": { "type": "boolean" },
+        "chunkCount": { "type": "integer" },
+        "inlineDataUrl": { "type": "string", "maxLength": 550000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "mimeType", "kind", "isChunked", "chunkCount", "inlineDataUrl", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Promoted campus administrators."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/CampusAnnouncement" },
+      "description": "Official campus notices published by admins."
+    },
+    "/students/{uid}": {
+      "schema": { "$ref": "#/entities/StudentProfile" },
+      "description": "Public student profiles for campus directory, friends, and post attribution."
+    },
+    "/students/{uid}/saved/{postId}": {
+      "schema": { "$ref": "#/entities/SavedPost" },
+      "description": "Posts saved by the student."
+    },
+    "/studentPrivate/{uid}": {
+      "schema": { "$ref": "#/entities/StudentPrivate" },
+      "description": "Owner-only private PII document storing student email."
+    },
+    "/posts/{postId}": {
+      "schema": { "$ref": "#/entities/CampusPost" },
+      "description": "Student posts, photos, and video reels."
+    },
+    "/posts/{postId}/likes/{uid}": {
+      "schema": { "$ref": "#/entities/PostLike" },
+      "description": "Individual student reactions for a post."
+    },
+    "/posts/{postId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/PostComment" },
+      "description": "Comments on a specific post."
+    },
+    "/posts/{postId}/shares/{shareId}": {
+      "schema": { "$ref": "#/entities/PostShare" },
+      "description": "Share records for a specific post."
+    },
+    "/friendships/{pairId}": {
+      "schema": { "$ref": "#/entities/Friendship" },
+      "description": "Friend requests and friendships between students."
+    },
+    "/notifications/{uid}/items/{notifId}": {
+      "schema": { "$ref": "#/entities/StudentNotification" },
+      "description": "Owner-only activity notifications."
+    },
+    "/mediaAssets/{assetId}": {
+      "schema": { "$ref": "#/entities/MediaAsset" },
+      "description": "On-demand image payloads for photos, avatars, and cover banners."
+    }
+  }
+}

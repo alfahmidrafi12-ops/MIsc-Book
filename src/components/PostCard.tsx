@@ -1,0 +1,432 @@
+import React, { useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  Bookmark,
+  Check,
+  Eye,
+  MessageCircle,
+  Pencil,
+  Share2,
+  ThumbsUp,
+  Trash2,
+  X,
+  Zap,
+} from 'lucide-react';
+import {
+  CampusPost,
+  REACTION_OPTIONS,
+  ReactionType,
+  SCHEMA_LIMITS,
+} from '../types/campus';
+import { formatRelativeTime } from '../lib/campusService';
+import { AssetImage } from './AssetImage';
+import { MediaRenderer } from './MediaRenderer';
+
+interface PostCardProps {
+  post: CampusPost;
+  currentUid: string;
+  userReaction?: ReactionType;
+  isSaved: boolean;
+  onReact: (post: CampusPost, nextReaction: ReactionType | null) => Promise<void>;
+  onToggleSave: (postId: string) => Promise<void>;
+  onOpenComments: (post: CampusPost) => void;
+  onOpenShare: (post: CampusPost) => void;
+  onUpdateCaption: (postId: string, caption: string) => Promise<void>;
+  onDeletePost: (post: CampusPost) => Promise<void>;
+  onOpenAuthor: (uid: string) => void;
+  onLightboxImage: (src: string, title: string) => void;
+  index?: number;
+}
+
+export const PostCard: React.FC<PostCardProps> = ({
+  post,
+  currentUid,
+  userReaction,
+  isSaved,
+  onReact,
+  onToggleSave,
+  onOpenComments,
+  onOpenShare,
+  onUpdateCaption,
+  onDeletePost,
+  onOpenAuthor,
+  onLightboxImage,
+  index = 0,
+}) => {
+  const isAuthor = post.authorUid === currentUid;
+  const [editing, setEditing] = useState(false);
+  const [draftCaption, setDraftCaption] = useState(post.caption);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [busyReact, setBusyReact] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const hoverTimerRef = useRef<number | null>(null);
+  const longPressRef = useRef<number | null>(null);
+
+  const kindLabel =
+    post.kind === 'reel' ? 'Reel' : post.kind === 'photo' ? 'Photo' : 'Status';
+
+  const activeReactionMeta = userReaction
+    ? REACTION_OPTIONS.find((r) => r.id === userReaction)
+    : undefined;
+
+  const handleSaveCaption = async () => {
+    setSavingEdit(true);
+    try {
+      await onUpdateCaption(post.id, draftCaption);
+      setEditing(false);
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleSelectReaction = async (next: ReactionType | null) => {
+    if (busyReact) return;
+    setPickerOpen(false);
+    setBusyReact(true);
+    try {
+      await onReact(post, next);
+    } finally {
+      setBusyReact(false);
+    }
+  };
+
+  const handlePrimaryLikeClick = async () => {
+    if (pickerOpen) {
+      setPickerOpen(false);
+      return;
+    }
+    await handleSelectReaction(userReaction ? null : 'like');
+  };
+
+  const openPickerDelayed = () => {
+    if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
+    hoverTimerRef.current = window.setTimeout(() => setPickerOpen(true), 200);
+  };
+
+  const closePickerDelayed = () => {
+    if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
+    hoverTimerRef.current = window.setTimeout(() => setPickerOpen(false), 180);
+  };
+
+  return (
+    <motion.article
+      initial={{ opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{
+        duration: 0.28,
+        delay: Math.min(index * 0.04, 0.2),
+        ease: [0.16, 1, 0.3, 1],
+      }}
+      className="bg-white sm:rounded-2xl border-y sm:border border-slate-200/90 fb-card-hover overflow-visible"
+    >
+      {/* Author Header */}
+      <div className="px-4 pt-3.5 pb-2.5 flex items-start justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => onOpenAuthor(post.authorUid)}
+          className="flex items-center gap-2.5 text-left min-w-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D91E2A] rounded-xl"
+        >
+          <AssetImage
+            src={post.authorAvatarUrl}
+            alt={post.authorName}
+            className="w-10 h-10 rounded-full object-cover border border-slate-200 bg-slate-100 shrink-0 group-hover:scale-105 transition-transform"
+          />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-baseline gap-x-1.5 min-w-0">
+              <span className="font-semibold text-[15px] text-slate-900 group-hover:underline truncate">
+                {post.authorName}
+              </span>
+              {post.feeling && (
+                <span className="text-xs text-slate-500 font-medium truncate">
+                  — {post.feeling}
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-1 text-xs text-slate-500">
+              <span className="font-mono-tabular">{post.authorSchoolId}</span>
+              <span aria-hidden="true">·</span>
+              <span>{post.authorGrade}</span>
+              <span aria-hidden="true">·</span>
+              <span>{kindLabel}</span>
+              <span aria-hidden="true">·</span>
+              <span>{formatRelativeTime(post.createdAt)}</span>
+              {post.isBoosted && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-0.5 font-semibold text-amber-600">
+                    <Zap className="w-3 h-3 fill-amber-500" />
+                    Featured
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+        </button>
+
+        <div className="flex items-center gap-0.5 shrink-0">
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.85 }}
+            onClick={() => void onToggleSave(post.id)}
+            aria-label={isSaved ? 'Remove from saved posts' : 'Save post'}
+            title={isSaved ? 'Saved' : 'Save post'}
+            className={`min-h-[38px] min-w-[38px] rounded-full flex items-center justify-center transition-colors ${
+              isSaved
+                ? 'text-[#0B7A2C] bg-emerald-50'
+                : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-[#0B7A2C]' : ''}`} />
+          </motion.button>
+
+          {isAuthor && (
+            <>
+              {!confirmDelete ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraftCaption(post.caption);
+                      setEditing((prev) => !prev);
+                    }}
+                    aria-label="Edit caption"
+                    className="min-h-[38px] min-w-[38px] rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    aria-label="Delete post"
+                    className="min-h-[38px] min-w-[38px] rounded-full text-slate-400 hover:text-[#D91E2A] hover:bg-red-50 flex items-center justify-center transition-colors"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </>
+              ) : (
+                <div className="flex items-center gap-1.5 bg-red-50 border border-red-200 rounded-full px-2.5 py-1 ml-1">
+                  <span className="text-xs font-medium text-[#D91E2A]">Delete?</span>
+                  <button
+                    type="button"
+                    onClick={() => void onDeletePost(post)}
+                    className="p-1 rounded-full text-[#D91E2A] hover:bg-red-100"
+                    aria-label="Confirm delete"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(false)}
+                    className="p-1 rounded-full text-slate-600 hover:bg-slate-200"
+                    aria-label="Cancel delete"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Caption */}
+      {editing ? (
+        <div className="px-4 pb-3 space-y-2">
+          <textarea
+            value={draftCaption}
+            onChange={(e) => setDraftCaption(e.target.value)}
+            maxLength={SCHEMA_LIMITS.captionMax}
+            rows={3}
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-[#D91E2A] resize-none"
+          />
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setEditing(false)}
+              className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleSaveCaption}
+              disabled={savingEdit}
+              className="px-3.5 py-1.5 rounded-lg bg-[#D91E2A] text-white text-xs font-semibold hover:bg-[#B91520] disabled:opacity-60"
+            >
+              {savingEdit ? 'Saving...' : 'Save'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        post.caption && (
+          <p className="px-4 pb-3 text-[15px] text-slate-800 leading-relaxed whitespace-pre-wrap break-words">
+            {post.caption}
+          </p>
+        )
+      )}
+
+      {/* Edge-to-Edge Media */}
+      <MediaRenderer
+        kind={post.kind}
+        mediaAssetId={post.mediaAssetId}
+        externalVideoUrl={post.externalVideoUrl}
+        videoSourceType={post.videoSourceType}
+        alt={post.caption || `${post.authorName}'s ${kindLabel}`}
+        edgeToEdge
+        onImageClick={(src) =>
+          onLightboxImage(src, `${post.authorName} · ${post.authorSchoolId}`)
+        }
+      />
+
+      {/* Reaction & Counts Summary Row */}
+      <div className="px-4 py-2 flex items-center justify-between text-xs text-slate-500">
+        <button
+          type="button"
+          onClick={() => setPickerOpen((prev) => !prev)}
+          className="flex items-center gap-1.5 hover:underline"
+          title="Choose reaction"
+        >
+          <motion.span
+            key={activeReactionMeta?.id || 'default'}
+            initial={{ scale: 0.7 }}
+            animate={{ scale: 1 }}
+            transition={{ type: 'spring', stiffness: 450, damping: 18 }}
+            className="inline-flex items-center"
+          >
+            {activeReactionMeta ? (
+              <span className="text-sm leading-none">{activeReactionMeta.emoji}</span>
+            ) : (
+              <span className="w-5 h-5 rounded-full bg-[#D91E2A] text-white inline-flex items-center justify-center">
+                <ThumbsUp className="w-3 h-3 fill-white" />
+              </span>
+            )}
+          </motion.span>
+          <span className="font-mono-tabular font-medium text-slate-600">{post.likesCount}</span>
+        </button>
+
+        <div className="flex items-center gap-3 font-mono-tabular">
+          {(post.kind === 'reel' || (post.viewsCount || 0) > 0) && (
+            <span className="inline-flex items-center gap-1 text-slate-500">
+              <Eye className="w-3.5 h-3.5" />
+              {post.viewsCount || 0} {(post.viewsCount || 0) === 1 ? 'view' : 'views'}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => onOpenComments(post)}
+            className="hover:underline"
+          >
+            {post.commentsCount} {post.commentsCount === 1 ? 'comment' : 'comments'}
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenShare(post)}
+            className="hover:underline"
+          >
+            {post.sharesCount} {post.sharesCount === 1 ? 'share' : 'shares'}
+          </button>
+        </div>
+      </div>
+
+      {/* Equal-Thirds Facebook Action Bar with Animated Reaction Picker */}
+      <div className="mx-3 border-t border-slate-200/80 py-1 grid grid-cols-3 gap-1 relative">
+        <div
+          className="relative"
+          onMouseEnter={openPickerDelayed}
+          onMouseLeave={closePickerDelayed}
+        >
+          <AnimatePresence>
+            {pickerOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: 10, scale: 0.85 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 6, scale: 0.9 }}
+                transition={{ type: 'spring', stiffness: 440, damping: 24 }}
+                onMouseEnter={() => {
+                  if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
+                }}
+                onMouseLeave={closePickerDelayed}
+                className="absolute bottom-full left-0 mb-1.5 z-20 bg-white border border-slate-200 rounded-full px-2 py-1.5 shadow-xl flex items-center gap-1"
+              >
+                {REACTION_OPTIONS.map((r, i) => (
+                  <motion.button
+                    key={r.id}
+                    type="button"
+                    initial={{ scale: 0, y: 8 }}
+                    animate={{ scale: 1, y: 0 }}
+                    transition={{
+                      delay: i * 0.03,
+                      type: 'spring',
+                      stiffness: 500,
+                      damping: 20,
+                    }}
+                    whileHover={{ scale: 1.35, y: -4 }}
+                    whileTap={{ scale: 0.9 }}
+                    onClick={() => void handleSelectReaction(userReaction === r.id ? null : r.id)}
+                    title={r.label}
+                    className={`w-9 h-9 rounded-full text-xl flex items-center justify-center ${
+                      userReaction === r.id ? 'bg-slate-100 ring-2 ring-[#D91E2A]/30' : ''
+                    }`}
+                  >
+                    {r.emoji}
+                  </motion.button>
+                ))}
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.94 }}
+            onClick={handlePrimaryLikeClick}
+            onTouchStart={() => {
+              longPressRef.current = window.setTimeout(() => setPickerOpen(true), 380);
+            }}
+            onTouchEnd={() => {
+              if (longPressRef.current) window.clearTimeout(longPressRef.current);
+            }}
+            disabled={busyReact}
+            className={`w-full min-h-[44px] rounded-xl inline-flex items-center justify-center gap-2 text-sm font-semibold transition-colors whitespace-nowrap ${
+              activeReactionMeta
+                ? `${activeReactionMeta.colorClass} bg-red-50/60`
+                : 'text-slate-600 hover:bg-[#F0F2F5] hover:text-slate-900'
+            }`}
+          >
+            {activeReactionMeta ? (
+              <>
+                <span className="text-base leading-none">{activeReactionMeta.emoji}</span>
+                <span>{activeReactionMeta.label}</span>
+              </>
+            ) : (
+              <>
+                <ThumbsUp className="w-4 h-4" />
+                <span>Like</span>
+              </>
+            )}
+          </motion.button>
+        </div>
+
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.94 }}
+          onClick={() => onOpenComments(post)}
+          className="min-h-[44px] rounded-xl inline-flex items-center justify-center gap-2 text-sm font-semibold text-slate-600 hover:bg-[#F0F2F5] hover:text-slate-900 transition-colors whitespace-nowrap"
+        >
+          <MessageCircle className="w-4 h-4" />
+          <span>Comment</span>
+        </motion.button>
+
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.94 }}
+          onClick={() => onOpenShare(post)}
+          className="min-h-[44px] rounded-xl inline-flex items-center justify-center gap-2 text-sm font-semibold text-slate-600 hover:bg-[#F0F2F5] hover:text-slate-900 transition-colors whitespace-nowrap"
+        >
+          <Share2 className="w-4 h-4" />
+          <span>Share</span>
+        </motion.button>
+      </div>
+    </motion.article>
+  );
+};

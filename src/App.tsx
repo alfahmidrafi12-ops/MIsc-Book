@@ -1,0 +1,1216 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, User } from 'firebase/auth';
+import { AnimatePresence, motion, MotionConfig } from 'motion/react';
+import {
+  Bookmark,
+  Camera,
+  Check,
+  CheckCircle2,
+  Clapperboard,
+  Home,
+  Loader2,
+  Megaphone,
+  Plus,
+  Shield,
+  Smile,
+  User as UserIcon,
+  Users,
+  X,
+} from 'lucide-react';
+import { auth } from './lib/firebase';
+import {
+  acceptFriendRequest,
+  checkIsFirestoreAdmin,
+  deleteCampusPost,
+  fetchStudentProfile,
+  fetchStudentsDirectory,
+  fetchUserReactionsForPosts,
+  incrementPostView,
+  markAllNotificationsRead,
+  markNotificationRead,
+  removeFriendship,
+  sendFriendRequest,
+  setPostReaction,
+  signInWithGoogle,
+  signOutStudent,
+  subscribeAnnouncements,
+  subscribeCampusPosts,
+  subscribeFriendships,
+  subscribeNotifications,
+  subscribeSavedPostIds,
+  toggleSavePost,
+  updatePostCaption,
+} from './lib/campusService';
+import {
+  ActiveTab,
+  CAMPUS_LOGO_PATH,
+  CampusAnnouncement,
+  CampusPost,
+  Friendship,
+  PostKind,
+  ReactionType,
+  StudentNotification,
+  StudentProfile,
+} from './types/campus';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { LandingView } from './components/LandingView';
+import { OnboardingModal } from './components/OnboardingModal';
+import { Navbar } from './components/Navbar';
+import { PostCard } from './components/PostCard';
+import { CreatePostModal } from './components/CreatePostModal';
+import { CommentsDrawer } from './components/CommentsDrawer';
+import { ShareModal } from './components/ShareModal';
+import { ReelsStage } from './components/ReelsStage';
+import { StudentDirectoryView } from './components/StudentDirectoryView';
+import { StudentProfilePage } from './components/StudentProfilePage';
+import { StoriesStrip } from './components/StoriesStrip';
+import { StoryViewerModal } from './components/StoryViewerModal';
+import { AdminPanelModal } from './components/AdminPanelModal';
+import { AssetImage } from './components/AssetImage';
+
+type FeedFilter = 'all' | 'photo' | 'reel';
+
+function CampusWorkspace() {
+  const [authReady, setAuthReady] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [student, setStudent] = useState<StudentProfile | null>(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const [activeTab, setActiveTab] = useState<ActiveTab>('feed');
+  const [feedFilter, setFeedFilter] = useState<FeedFilter>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const [posts, setPosts] = useState<CampusPost[]>([]);
+  const [postsLoading, setPostsLoading] = useState(true);
+  const [studentsList, setStudentsList] = useState<StudentProfile[]>([]);
+  const [studentsLoading, setStudentsLoading] = useState(false);
+  const [userReactions, setUserReactions] = useState<Record<string, ReactionType>>({});
+  const [savedPostIds, setSavedPostIds] = useState<Set<string>>(new Set());
+  const [friendships, setFriendships] = useState<Friendship[]>([]);
+  const [notifications, setNotifications] = useState<StudentNotification[]>([]);
+  const [announcements, setAnnouncements] = useState<CampusAnnouncement[]>([]);
+
+  const [isFirestoreAdmin, setIsFirestoreAdmin] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createInitialKind, setCreateInitialKind] = useState<PostKind>('photo');
+  const [commentsPost, setCommentsPost] = useState<CampusPost | null>(null);
+  const [sharePost, setSharePost] = useState<CampusPost | null>(null);
+  const [profileTarget, setProfileTarget] = useState<StudentProfile | null>(null);
+  const [storyViewer, setStoryViewer] = useState<{
+    stories: CampusPost[];
+    index: number;
+  } | null>(null);
+  const [lightbox, setLightbox] = useState<{ src: string; title: string } | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const viewedPostsRef = useRef<Set<string>>(new Set());
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => {
+      setToast((prev) => (prev === msg ? null : prev));
+    }, 3200);
+  };
+
+  const handleRecordReelView = useCallback((postId: string) => {
+    if (viewedPostsRef.current.has(postId)) return;
+    viewedPostsRef.current.add(postId);
+    void incrementPostView(postId);
+  }, []);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (nextUser) => {
+      setUser(nextUser);
+      if (nextUser) {
+        setProfileLoading(true);
+        try {
+          const [prof, adminFlag] = await Promise.all([
+            fetchStudentProfile(nextUser.uid),
+            checkIsFirestoreAdmin(nextUser.uid, nextUser.email),
+          ]);
+          setStudent(prof);
+          setIsFirestoreAdmin(adminFlag);
+        } catch (err) {
+          setAuthError(err instanceof Error ? err.message : 'Unable to load student profile.');
+        } finally {
+          setProfileLoading(false);
+          setAuthReady(true);
+        }
+      } else {
+        setStudent(null);
+        setIsFirestoreAdmin(false);
+        setAdminOpen(false);
+        setAdminToken(null);
+        setAuthReady(true);
+      }
+    });
+    return unsub;
+  }, []);
+
+  // Global Admin Panel shortcuts: Shift+Ctrl+A (when not captured by browser), Alt+Shift+A, Ctrl+Alt+A
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const isAKey = e.code === 'KeyA' || e.key.toLowerCase() === 'a';
+      if (!isAKey) return;
+      const matchesCombo =
+        ((e.ctrlKey || e.metaKey) && e.shiftKey) ||
+        (e.altKey && e.shiftKey) ||
+        ((e.ctrlKey || e.metaKey) && e.altKey);
+      if (matchesCombo) {
+        e.preventDefault();
+        if (user && student) {
+          setAdminOpen((prev) => !prev);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [user, student]);
+
+  useEffect(() => {
+    if (!authReady || !user || !student) return;
+    setPostsLoading(true);
+
+    const unsubPosts = subscribeCampusPosts(
+      (items) => {
+        setPosts(items);
+        setPostsLoading(false);
+        if (items.length > 0) {
+          fetchUserReactionsForPosts(
+            user.uid,
+            items.map((p) => p.id)
+          ).then(setUserReactions);
+        }
+      },
+      () => {
+        setPostsLoading(false);
+      }
+    );
+
+    const unsubSaved = subscribeSavedPostIds(user.uid, setSavedPostIds);
+    const unsubFriends = subscribeFriendships(user.uid, setFriendships);
+    const unsubNotifs = subscribeNotifications(user.uid, setNotifications);
+    const unsubAnn = subscribeAnnouncements(setAnnouncements);
+
+    setStudentsLoading(true);
+    fetchStudentsDirectory()
+      .then(setStudentsList)
+      .catch(() => {})
+      .finally(() => setStudentsLoading(false));
+
+    return () => {
+      unsubPosts();
+      unsubSaved();
+      unsubFriends();
+      unsubNotifs();
+      unsubAnn();
+    };
+  }, [authReady, user?.uid, student?.uid]);
+
+  useEffect(() => {
+    if (!posts.length) return;
+    const params = new URLSearchParams(window.location.search);
+    const linkedId = params.get('post');
+    if (linkedId) {
+      const target = posts.find((p) => p.id === linkedId);
+      if (target) {
+        setCommentsPost(target);
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+    }
+  }, [posts]);
+
+  const studentsByUid = useMemo(() => {
+    const map: Record<string, StudentProfile> = {};
+    studentsList.forEach((s) => {
+      map[s.uid] = s;
+    });
+    return map;
+  }, [studentsList]);
+
+  const incomingRequests = useMemo(
+    () =>
+      user
+        ? friendships.filter((f) => f.status === 'pending' && f.recipientUid === user.uid)
+        : [],
+    [friendships, user]
+  );
+
+  const handleGoogleSignIn = async () => {
+    setAuthError(null);
+    setSigningIn(true);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      setAuthError(
+        err instanceof Error ? err.message : 'Google sign-in was cancelled or blocked.'
+      );
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    setProfileTarget(null);
+    setAdminOpen(false);
+    setAdminToken(null);
+    await signOutStudent();
+  };
+
+  const handleOpenCreate = (kind: PostKind = 'photo') => {
+    setCreateInitialKind(kind);
+    setCreateOpen(true);
+  };
+
+  const openProfilePage = (target: StudentProfile) => {
+    setProfileTarget(target);
+    setActiveTab('profile');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleReact = async (post: CampusPost, nextReaction: ReactionType | null) => {
+    if (!student) return;
+    const prevReaction = userReactions[post.id];
+
+    let delta = 0;
+    if (!prevReaction && nextReaction) delta = 1;
+    else if (prevReaction && !nextReaction) delta = -1;
+
+    setUserReactions((prev) => {
+      const next = { ...prev };
+      if (nextReaction) next[post.id] = nextReaction;
+      else delete next[post.id];
+      return next;
+    });
+
+    if (delta !== 0) {
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.id === post.id
+            ? { ...p, likesCount: Math.max(0, p.likesCount + delta) }
+            : p
+        )
+      );
+    }
+
+    try {
+      await setPostReaction(post, student, prevReaction, nextReaction);
+    } catch (err) {
+      setUserReactions((prev) => {
+        const next = { ...prev };
+        if (prevReaction) next[post.id] = prevReaction;
+        else delete next[post.id];
+        return next;
+      });
+      if (delta !== 0) {
+        setPosts((prev) =>
+          prev.map((p) =>
+            p.id === post.id
+              ? { ...p, likesCount: Math.max(0, p.likesCount - delta) }
+              : p
+          )
+        );
+      }
+      showToast(err instanceof Error ? err.message : 'Unable to update reaction.');
+    }
+  };
+
+  const handleToggleSave = async (postId: string) => {
+    if (!user) return;
+    const currentlySaved = savedPostIds.has(postId);
+    setSavedPostIds((prev) => {
+      const next = new Set(prev);
+      if (currentlySaved) next.delete(postId);
+      else next.add(postId);
+      return next;
+    });
+    try {
+      await toggleSavePost(user.uid, postId, currentlySaved);
+      showToast(currentlySaved ? 'Removed from saved posts.' : 'Saved to your collection.');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to update saved posts.');
+    }
+  };
+
+  const handleOpenAuthor = async (uid: string) => {
+    if (student && uid === student.uid) {
+      openProfilePage(student);
+      return;
+    }
+    const existing = studentsByUid[uid];
+    if (existing) {
+      openProfilePage(existing);
+      return;
+    }
+    const fetched = await fetchStudentProfile(uid);
+    if (fetched) openProfilePage(fetched);
+  };
+
+  const handleNotificationClick = async (notif: StudentNotification) => {
+    if (user && !notif.read) {
+      void markNotificationRead(user.uid, notif.id);
+    }
+    if (notif.type === 'friend_request' || notif.type === 'friend_accept') {
+      setActiveTab('friends');
+      return;
+    }
+    if (notif.postId) {
+      const target = posts.find((p) => p.id === notif.postId);
+      if (target) {
+        if (target.kind === 'reel') setActiveTab('reels');
+        else setCommentsPost(target);
+      }
+    }
+  };
+
+  const filteredPosts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return posts.filter((p) => {
+      if (feedFilter !== 'all' && p.kind !== feedFilter) return false;
+      if (!q) return true;
+      return (
+        p.authorName.toLowerCase().includes(q) ||
+        p.authorSchoolId.toLowerCase().includes(q) ||
+        p.caption.toLowerCase().includes(q)
+      );
+    });
+  }, [posts, feedFilter, searchQuery]);
+
+  const savedPosts = useMemo(
+    () => posts.filter((p) => savedPostIds.has(p.id)),
+    [posts, savedPostIds]
+  );
+
+  const reelsOnly = useMemo(() => posts.filter((p) => p.kind === 'reel'), [posts]);
+
+  const activeProfile = profileTarget || student;
+
+  if (!authReady || profileLoading) {
+    return (
+      <div className="min-h-screen bg-[#F0F2F5] flex flex-col items-center justify-center gap-3 p-6">
+        <img
+          src={CAMPUS_LOGO_PATH}
+          alt="MISC Students Book"
+          referrerPolicy="no-referrer"
+          className="w-14 h-14 rounded-2xl border border-slate-200 object-cover shadow-sm"
+        />
+        <div className="flex items-center gap-2 text-sm font-medium text-slate-600">
+          <Loader2 className="w-4 h-4 animate-spin text-[#D91E2A]" />
+          Loading MISC Students Book...
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <LandingView
+        onGoogleSignIn={handleGoogleSignIn}
+        signingIn={signingIn}
+        authError={authError}
+      />
+    );
+  }
+
+  if (!student) {
+    return (
+      <OnboardingModal
+        user={user}
+        onComplete={(createdProfile) => {
+          setStudent(createdProfile);
+          showToast(`Welcome to MISC Students Book, ${createdProfile.fullName}!`);
+        }}
+        onSignOut={handleSignOut}
+      />
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#F0F2F5] pb-20 md:pb-10">
+      <Navbar
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        onOpenCreate={() => handleOpenCreate('photo')}
+        onOpenMyProfile={() => openProfilePage(student)}
+        isAdmin={isFirestoreAdmin}
+        onOpenAdmin={() => setAdminOpen(true)}
+        student={student}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        pendingRequestsCount={incomingRequests.length}
+        notifications={notifications}
+        onNotificationClick={handleNotificationClick}
+        onMarkAllRead={() => {
+          const unreadIds = notifications.filter((n) => !n.read).map((n) => n.id);
+          void markAllNotificationsRead(user.uid, unreadIds);
+        }}
+      />
+
+      <main className="max-w-7xl mx-auto px-0 sm:px-6 lg:px-8 pt-3 sm:pt-5">
+        <AnimatePresence mode="wait">
+          {activeTab === 'feed' && (
+            <motion.div
+              key="tab-feed"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
+            >
+              {/* Facebook Left Sidebar */}
+              <aside className="hidden lg:block lg:col-span-3 space-y-1.5 sticky top-20">
+                <button
+                  type="button"
+                  onClick={() => openProfilePage(student)}
+                  className="w-full p-2.5 rounded-xl hover:bg-slate-200/70 flex items-center gap-3 text-left transition-colors"
+                >
+                  <AssetImage
+                    src={student.avatarUrl}
+                    alt={student.fullName}
+                    className="w-10 h-10 rounded-full object-cover border border-slate-200 bg-white shrink-0"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <span className="font-semibold text-sm text-slate-900 truncate block">
+                      {student.fullName}
+                    </span>
+                    <p className="text-xs text-slate-500 font-mono-tabular truncate">
+                      {student.schoolId} · {student.gradeClass}
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('feed')}
+                  className="w-full px-3 py-2.5 rounded-xl bg-white text-slate-900 font-semibold text-sm flex items-center gap-3 shadow-xs"
+                >
+                  <span className="w-8 h-8 rounded-full bg-red-50 text-[#D91E2A] flex items-center justify-center">
+                    <Home className="w-4 h-4" />
+                  </span>
+                  <span>Feed</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('reels')}
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-slate-200/70 text-slate-700 font-semibold text-sm flex items-center gap-3 transition-colors"
+                >
+                  <span className="w-8 h-8 rounded-full bg-emerald-50 text-[#0B7A2C] flex items-center justify-center">
+                    <Clapperboard className="w-4 h-4" />
+                  </span>
+                  <span>Reels</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('friends')}
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-slate-200/70 text-slate-700 font-semibold text-sm flex items-center justify-between transition-colors"
+                >
+                  <span className="flex items-center gap-3">
+                    <span className="w-8 h-8 rounded-full bg-slate-200/80 text-slate-900 flex items-center justify-center">
+                      <Users className="w-4 h-4" />
+                    </span>
+                    <span>Friends</span>
+                  </span>
+                  {incomingRequests.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-[#D91E2A] text-white text-xs font-mono-tabular">
+                      {incomingRequests.length}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('saved')}
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-slate-200/70 text-slate-700 font-semibold text-sm flex items-center justify-between transition-colors"
+                >
+                  <span className="flex items-center gap-3">
+                    <span className="w-8 h-8 rounded-full bg-slate-200/80 text-slate-900 flex items-center justify-center">
+                      <Bookmark className="w-4 h-4" />
+                    </span>
+                    <span>Saved Posts</span>
+                  </span>
+                  {savedPosts.length > 0 && (
+                    <span className="text-xs font-mono-tabular text-slate-500">
+                      {savedPosts.length}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => openProfilePage(student)}
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-slate-200/70 text-slate-700 font-semibold text-sm flex items-center gap-3 transition-colors"
+                >
+                  <span className="w-8 h-8 rounded-full bg-slate-200/80 text-slate-900 flex items-center justify-center">
+                    <UserIcon className="w-4 h-4" />
+                  </span>
+                  <span>My Profile</span>
+                </button>
+
+                {isFirestoreAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setAdminOpen(true)}
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm flex items-center gap-3 shadow-xs transition-colors mt-2"
+                  >
+                    <span className="w-8 h-8 rounded-full bg-white/10 text-[#D91E2A] flex items-center justify-center">
+                      <Shield className="w-4 h-4" />
+                    </span>
+                    <span>Admin Panel</span>
+                  </button>
+                )}
+              </aside>
+
+              {/* Facebook Center Feed Stream */}
+              <section className="lg:col-span-6 w-full max-w-[640px] mx-auto space-y-3 sm:space-y-4">
+                {announcements.length > 0 && (
+                  <div className="lg:hidden px-3 sm:px-0">
+                    <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-xs flex items-start gap-3">
+                      <span className="w-8 h-8 rounded-xl bg-red-50 text-[#D91E2A] flex items-center justify-center shrink-0">
+                        <Megaphone className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold text-slate-900">
+                          {announcements[0].title}
+                        </p>
+                        <p className="text-xs text-slate-600 line-clamp-2 mt-0.5">
+                          {announcements[0].message}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <StoriesStrip
+                  student={student}
+                  posts={posts}
+                  onCreateStoryOrReel={() => handleOpenCreate('reel')}
+                  onSelectStoryIndex={(idx, items) =>
+                    setStoryViewer({ stories: items, index: idx })
+                  }
+                />
+
+                {/* Facebook "What's on your mind?" Composer Card */}
+                <div className="fb-card p-3.5 sm:p-4 space-y-3">
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => openProfilePage(student)}
+                      className="shrink-0"
+                    >
+                      <AssetImage
+                        src={student.avatarUrl}
+                        alt={student.fullName}
+                        className="w-10 h-10 rounded-full object-cover border border-slate-200"
+                      />
+                    </button>
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.99 }}
+                      onClick={() => handleOpenCreate('text')}
+                      className="flex-1 text-left px-4 h-10 rounded-full bg-[#F0F2F5] hover:bg-slate-200/80 text-sm text-slate-500 transition-colors truncate"
+                    >
+                      What&apos;s on your mind, {student.fullName.split(' ')[0]}?
+                    </motion.button>
+                  </div>
+
+                  <div className="border-t border-slate-200/80 pt-2 grid grid-cols-3 gap-1">
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.96 }}
+                      onClick={() => handleOpenCreate('photo')}
+                      className="min-h-[42px] rounded-xl hover:bg-slate-100 text-xs sm:text-sm font-semibold text-slate-700 inline-flex items-center justify-center gap-2 transition-colors"
+                    >
+                      <Camera className="w-4 h-4 text-[#D91E2A]" />
+                      <span>Photo</span>
+                    </motion.button>
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.96 }}
+                      onClick={() => handleOpenCreate('reel')}
+                      className="min-h-[42px] rounded-xl hover:bg-slate-100 text-xs sm:text-sm font-semibold text-slate-700 inline-flex items-center justify-center gap-2 transition-colors"
+                    >
+                      <Clapperboard className="w-4 h-4 text-[#0B7A2C]" />
+                      <span>Video / Reel</span>
+                    </motion.button>
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.96 }}
+                      onClick={() => handleOpenCreate('text')}
+                      className="min-h-[42px] rounded-xl hover:bg-slate-100 text-xs sm:text-sm font-semibold text-slate-700 inline-flex items-center justify-center gap-2 transition-colors"
+                    >
+                      <Smile className="w-4 h-4 text-amber-500" />
+                      <span>Feeling</span>
+                    </motion.button>
+                  </div>
+                </div>
+
+                {/* Animated Feed Filter Switcher */}
+                <div className="px-3 sm:px-0 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1 p-1 rounded-xl bg-white border border-slate-200 w-fit">
+                    {(
+                      [
+                        { id: 'all', label: 'All Posts' },
+                        { id: 'photo', label: 'Photos' },
+                        { id: 'reel', label: 'Reels' },
+                      ] as { id: FeedFilter; label: string }[]
+                    ).map((f) => {
+                      const active = feedFilter === f.id;
+                      return (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => setFeedFilter(f.id)}
+                          className={`relative px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                            active ? 'text-white' : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId="feed-filter-pill"
+                              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                              className="absolute inset-0 rounded-lg bg-slate-900"
+                            />
+                          )}
+                          <span className="relative z-10">{f.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      className="text-xs font-medium text-[#D91E2A] hover:underline"
+                    >
+                      Clear search
+                    </button>
+                  )}
+                </div>
+
+                {/* Posts Feed */}
+                {postsLoading ? (
+                  <div className="space-y-3 px-3 sm:px-0">
+                    {[1, 2].map((n) => (
+                      <div
+                        key={n}
+                        className="h-64 rounded-2xl bg-white border border-slate-200 skeleton-shimmer"
+                      />
+                    ))}
+                  </div>
+                ) : filteredPosts.length === 0 ? (
+                  <div className="fb-card p-8 sm:p-10 text-center space-y-3">
+                    <img
+                      src={CAMPUS_LOGO_PATH}
+                      alt="MISC Students Book"
+                      referrerPolicy="no-referrer"
+                      className="w-12 h-12 rounded-2xl mx-auto border border-slate-200 object-cover"
+                    />
+                    <h3 className="font-display text-lg font-bold text-slate-900">
+                      Share the First Update
+                    </h3>
+                    <p className="text-sm text-slate-600 max-w-sm mx-auto">
+                      Post a photo, write an update, or upload a video reel of any length.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenCreate('photo')}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#D91E2A] text-white text-sm font-semibold hover:bg-[#B91520]"
+                    >
+                      <Plus className="w-4 h-4" />
+                      Create Post
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-3 sm:space-y-4">
+                    {filteredPosts.map((post) => (
+                      <PostCard
+                        key={post.id}
+                        post={post}
+                        currentUid={user.uid}
+                        userReaction={userReactions[post.id]}
+                        isSaved={savedPostIds.has(post.id)}
+                        onReact={handleReact}
+                        onToggleSave={handleToggleSave}
+                        onOpenComments={setCommentsPost}
+                        onOpenShare={setSharePost}
+                        onUpdateCaption={async (postId, caption) => {
+                          await updatePostCaption(postId, caption);
+                          showToast('Post updated.');
+                        }}
+                        onDeletePost={async (p) => {
+                          await deleteCampusPost(
+                            p.id,
+                            p.authorUid,
+                            student.postsCount,
+                            p.externalVideoUrl
+                          );
+                          setStudent((prev) =>
+                            prev
+                              ? { ...prev, postsCount: Math.max(0, prev.postsCount - 1) }
+                              : prev
+                          );
+                          showToast('Post deleted.');
+                        }}
+                        onOpenAuthor={handleOpenAuthor}
+                        onLightboxImage={(src, title) => setLightbox({ src, title })}
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {/* Facebook Right Rail: Campus Notices, Friend Requests & Classmates */}
+              <aside className="hidden lg:block lg:col-span-3 space-y-4 sticky top-20">
+                {announcements.length > 0 && (
+                  <div className="fb-card p-4 space-y-3">
+                    <div className="flex items-center gap-2">
+                      <Megaphone className="w-4 h-4 text-[#D91E2A]" />
+                      <h2 className="font-display text-sm font-bold text-slate-900">
+                        Campus Notices
+                      </h2>
+                    </div>
+                    <div className="space-y-2.5">
+                      {announcements.slice(0, 3).map((a) => (
+                        <div
+                          key={a.id}
+                          className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1"
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                a.priority === 'urgent'
+                                  ? 'bg-red-100 text-[#D91E2A]'
+                                  : a.priority === 'event'
+                                    ? 'bg-emerald-100 text-[#0B7A2C]'
+                                    : 'bg-slate-200 text-slate-700'
+                              }`}
+                            >
+                              {a.priority}
+                            </span>
+                            <p className="text-xs font-bold text-slate-900 truncate">{a.title}</p>
+                          </div>
+                          <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
+                            {a.message}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {incomingRequests.length > 0 && (
+                  <div className="fb-card p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h2 className="font-display text-sm font-bold text-slate-900">
+                        Friend Requests
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('friends')}
+                        className="text-xs font-semibold text-[#D91E2A] hover:underline"
+                      >
+                        See All
+                      </button>
+                    </div>
+                    <div className="space-y-3">
+                      {incomingRequests.slice(0, 3).map((req) => {
+                        const requester = studentsByUid[req.requesterUid];
+                        if (!requester) return null;
+                        return (
+                          <div key={req.id} className="space-y-2">
+                            <button
+                              type="button"
+                              onClick={() => openProfilePage(requester)}
+                              className="flex items-center gap-2.5 text-left w-full"
+                            >
+                              <AssetImage
+                                src={requester.avatarUrl}
+                                alt={requester.fullName}
+                                className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
+                              />
+                              <div className="min-w-0">
+                                <p className="text-xs font-semibold text-slate-900 truncate">
+                                  {requester.fullName}
+                                </p>
+                                <p className="text-[11px] text-slate-500 truncate">
+                                  {requester.gradeClass}
+                                </p>
+                              </div>
+                            </button>
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => void acceptFriendRequest(student, req)}
+                                className="h-7 rounded-lg bg-[#D91E2A] text-white text-[11px] font-semibold hover:bg-[#B91520] inline-flex items-center justify-center gap-1"
+                              >
+                                <Check className="w-3 h-3" />
+                                Confirm
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void removeFriendship(req.id)}
+                                className="h-7 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-semibold hover:bg-slate-200"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="fb-card p-4 space-y-2">
+                  <div className="flex items-center justify-between pb-1">
+                    <h2 className="font-display text-sm font-bold text-slate-900">Classmates</h2>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('friends')}
+                      className="text-xs font-semibold text-[#0B7A2C] hover:underline"
+                    >
+                      See All
+                    </button>
+                  </div>
+                  <div className="space-y-1">
+                    {studentsList
+                      .filter((s) => s.uid !== student.uid)
+                      .slice(0, 10)
+                      .map((s) => (
+                        <button
+                          key={s.uid}
+                          type="button"
+                          onClick={() => openProfilePage(s)}
+                          className="w-full flex items-center gap-2.5 text-left hover:bg-slate-100 p-1.5 rounded-xl transition-colors"
+                        >
+                          <AssetImage
+                            src={s.avatarUrl}
+                            alt={s.fullName}
+                            className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-semibold text-slate-900 truncate">
+                              {s.fullName}
+                            </p>
+                            <p className="text-[11px] text-slate-500 truncate">
+                              {s.gradeClass} ·{' '}
+                              <span className="font-mono-tabular">{s.schoolId}</span>
+                            </p>
+                          </div>
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              </aside>
+            </motion.div>
+          )}
+
+          {activeTab === 'reels' && (
+            <motion.div
+              key="tab-reels"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="px-2 sm:px-0"
+            >
+              <ReelsStage
+                reels={reelsOnly}
+                userReactions={userReactions}
+                savedPostIds={savedPostIds}
+                onReact={handleReact}
+                onToggleSave={handleToggleSave}
+                onOpenComments={setCommentsPost}
+                onOpenShare={setSharePost}
+                onOpenCreateReel={() => handleOpenCreate('reel')}
+                onOpenAuthor={handleOpenAuthor}
+                onViewReel={handleRecordReelView}
+              />
+            </motion.div>
+          )}
+
+          {activeTab === 'friends' && (
+            <motion.div
+              key="tab-friends"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="px-3 sm:px-0"
+            >
+              <StudentDirectoryView
+                currentUid={user.uid}
+                students={studentsList}
+                friendships={friendships}
+                loading={studentsLoading}
+                onSelectStudent={openProfilePage}
+                onSendRequest={async (targetUid) => {
+                  await sendFriendRequest(student, targetUid);
+                  showToast('Friend request sent.');
+                }}
+                onAcceptRequest={async (friendship) => {
+                  await acceptFriendRequest(student, friendship);
+                  showToast('Friend request accepted.');
+                }}
+                onRemoveFriendship={async (pairId) => {
+                  await removeFriendship(pairId);
+                }}
+              />
+            </motion.div>
+          )}
+
+          {activeTab === 'saved' && (
+            <motion.div
+              key="tab-saved"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="max-w-2xl mx-auto px-0 sm:px-0 space-y-4"
+            >
+              <div className="fb-card p-5 flex items-center justify-between">
+                <div>
+                  <h1 className="font-display text-xl font-bold text-slate-900">Saved Posts</h1>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Posts and reels you bookmarked for later
+                  </p>
+                </div>
+                <span className="text-xs font-mono-tabular font-semibold text-slate-600">
+                  {savedPosts.length} saved
+                </span>
+              </div>
+
+              {savedPosts.length === 0 ? (
+                <div className="fb-card p-10 text-center space-y-2">
+                  <Bookmark className="w-7 h-7 text-slate-400 mx-auto" />
+                  <p className="text-sm font-semibold text-slate-800">No saved posts yet</p>
+                  <p className="text-xs text-slate-500">
+                    Tap the bookmark icon on any post or reel to save it here.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3 sm:space-y-4">
+                  {savedPosts.map((post) => (
+                    <PostCard
+                      key={post.id}
+                      post={post}
+                      currentUid={user.uid}
+                      userReaction={userReactions[post.id]}
+                      isSaved={true}
+                      onReact={handleReact}
+                      onToggleSave={handleToggleSave}
+                      onOpenComments={setCommentsPost}
+                      onOpenShare={setSharePost}
+                      onUpdateCaption={async (postId, caption) => {
+                        await updatePostCaption(postId, caption);
+                        showToast('Post updated.');
+                      }}
+                      onDeletePost={async (p) => {
+                        await deleteCampusPost(
+                          p.id,
+                          p.authorUid,
+                          student.postsCount,
+                          p.externalVideoUrl
+                        );
+                        setStudent((prev) =>
+                          prev
+                            ? { ...prev, postsCount: Math.max(0, prev.postsCount - 1) }
+                            : prev
+                        );
+                        showToast('Post deleted.');
+                      }}
+                      onOpenAuthor={handleOpenAuthor}
+                      onLightboxImage={(src, title) => setLightbox({ src, title })}
+                    />
+                  ))}
+                </div>
+              )}
+            </motion.div>
+          )}
+
+          {activeTab === 'profile' && activeProfile && (
+            <StudentProfilePage
+              key={`profile-${activeProfile.uid}`}
+              profile={activeProfile}
+              currentUid={user.uid}
+              studentPosts={posts.filter((p) => p.authorUid === activeProfile.uid)}
+              allStudents={studentsList}
+              friendships={friendships}
+              userReactions={userReactions}
+              savedPostIds={savedPostIds}
+              onBack={() => setActiveTab('feed')}
+              onProfileUpdated={(updated) => {
+                setStudent(updated);
+                setProfileTarget(updated);
+                setStudentsList((prev) => prev.map((s) => (s.uid === updated.uid ? updated : s)));
+                showToast('Profile updated.');
+              }}
+              onSignOut={handleSignOut}
+              onOpenCreate={handleOpenCreate}
+              onOpenAuthor={handleOpenAuthor}
+              onReact={handleReact}
+              onToggleSave={handleToggleSave}
+              onOpenComments={setCommentsPost}
+              onOpenShare={setSharePost}
+              onUpdateCaption={async (postId, caption) => {
+                await updatePostCaption(postId, caption);
+                showToast('Post updated.');
+              }}
+              onDeletePost={async (p) => {
+                await deleteCampusPost(
+                  p.id,
+                  p.authorUid,
+                  student.postsCount,
+                  p.externalVideoUrl
+                );
+                setStudent((prev) =>
+                  prev ? { ...prev, postsCount: Math.max(0, prev.postsCount - 1) } : prev
+                );
+                showToast('Post deleted.');
+              }}
+              onLightboxImage={(src, title) => setLightbox({ src, title })}
+              onSendFriendRequest={async (targetUid) => {
+                await sendFriendRequest(student, targetUid);
+                showToast('Friend request sent.');
+              }}
+              onAcceptFriendRequest={async (f) => {
+                await acceptFriendRequest(student, f);
+                showToast('Friend request accepted.');
+              }}
+              onRemoveFriendship={async (pairId) => {
+                await removeFriendship(pairId);
+              }}
+            />
+          )}
+        </AnimatePresence>
+      </main>
+
+      <CreatePostModal
+        open={createOpen}
+        initialKind={createInitialKind}
+        student={student}
+        onClose={() => setCreateOpen(false)}
+        onPublished={(msg) => {
+          setStudent((prev) => (prev ? { ...prev, postsCount: prev.postsCount + 1 } : prev));
+          showToast(msg);
+        }}
+      />
+
+      <CommentsDrawer
+        post={commentsPost}
+        student={student}
+        studentsByUid={studentsByUid}
+        onClose={() => setCommentsPost(null)}
+        onCommentAdded={(postId) => {
+          setPosts((prev) =>
+            prev.map((p) =>
+              p.id === postId ? { ...p, commentsCount: p.commentsCount + 1 } : p
+            )
+          );
+        }}
+      />
+
+      <ShareModal
+        post={sharePost}
+        student={student}
+        onClose={() => setSharePost(null)}
+        onShareSuccess={(msg) => showToast(msg)}
+      />
+
+      <StoryViewerModal
+        stories={storyViewer?.stories || []}
+        initialIndex={storyViewer ? storyViewer.index : null}
+        onClose={() => setStoryViewer(null)}
+        onOpenAuthor={handleOpenAuthor}
+        onOpenComments={setCommentsPost}
+        onWatchReels={() => setActiveTab('reels')}
+      />
+
+      <AdminPanelModal
+        open={adminOpen}
+        user={user}
+        currentStudent={student}
+        isFirestoreAdmin={isFirestoreAdmin}
+        adminToken={adminToken}
+        onAdminTokenChange={setAdminToken}
+        posts={posts}
+        students={studentsList}
+        announcements={announcements}
+        onClose={() => setAdminOpen(false)}
+        onOpenStudentProfile={openProfilePage}
+        onToast={showToast}
+      />
+
+      <AnimatePresence>
+        {lightbox && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setLightbox(null)}
+          >
+            <motion.div
+              initial={{ scale: 0.92, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.94, opacity: 0 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+              className="relative max-w-4xl w-full flex flex-col items-center gap-3"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="w-full flex items-center justify-between text-white">
+                <span className="text-sm font-medium truncate">{lightbox.title}</span>
+                <button
+                  type="button"
+                  onClick={() => setLightbox(null)}
+                  aria-label="Close image preview"
+                  className="min-h-[40px] min-w-[40px] rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <img
+                src={lightbox.src}
+                alt={lightbox.title}
+                referrerPolicy="no-referrer"
+                className="max-h-[82vh] w-auto rounded-2xl border border-white/15 object-contain bg-white"
+              />
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            initial={{ opacity: 0, y: 16, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.95 }}
+            transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+            className="fixed bottom-18 md:bottom-6 right-4 sm:right-6 z-50 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl flex items-center gap-2.5 text-sm font-medium"
+          >
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>{toast}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <MotionConfig reducedMotion="user">
+        <CampusWorkspace />
+      </MotionConfig>
+    </ErrorBoundary>
+  );
+}

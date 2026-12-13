@@ -1,0 +1,548 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Reusable Hardened Global Primitives
+    // ------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedStudent() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedStudent() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedStudent() && (
+        request.auth.token.email == 'alfahmid49@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 260 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // ------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // ------------------------------------------------------------------
+    function isValidAdminDoc(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'grantedByUid', 'createdAt'])
+      && data.keys().hasOnly(['uid', 'email', 'grantedByUid', 'createdAt'])
+      && data.uid == uid
+      && isValidId(data.uid)
+      && data.email is string && data.email.size() <= 200
+      && isValidId(data.grantedByUid)
+      && data.createdAt is timestamp;
+    }
+
+    function isValidAnnouncement(data, announcementId) {
+      return data.keys().hasAll([
+        'id', 'title', 'message', 'priority', 'authorUid', 'authorName', 'visibility', 'createdAt'
+      ]) && data.keys().hasOnly([
+        'id', 'title', 'message', 'priority', 'authorUid', 'authorName', 'visibility', 'createdAt'
+      ])
+      && data.id == announcementId
+      && isValidId(data.id)
+      && data.title is string && data.title.size() >= 2 && data.title.size() <= 100
+      && data.message is string && data.message.size() >= 2 && data.message.size() <= 600
+      && data.priority in ['info', 'event', 'urgent']
+      && isValidId(data.authorUid)
+      && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 80
+      && data.visibility == 'campus'
+      && data.createdAt is timestamp;
+    }
+
+    function isValidStudentProfile(data) {
+      return data.keys().hasAll([
+        'uid', 'fullName', 'schoolId', 'gradeClass', 'section', 'bio',
+        'avatarUrl', 'badgeIconId', 'badgeIconUrl', 'visibility',
+        'postsCount', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'uid', 'fullName', 'schoolId', 'gradeClass', 'section', 'bio',
+        'avatarUrl', 'coverUrl', 'badgeIconId', 'badgeIconUrl', 'visibility',
+        'postsCount', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.uid)
+      && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80
+      && data.schoolId is string && data.schoolId.size() >= 2 && data.schoolId.size() <= 40 && data.schoolId.matches('^[a-zA-Z0-9_\\-#]+$')
+      && data.gradeClass is string && data.gradeClass.size() >= 1 && data.gradeClass.size() <= 40
+      && data.section is string && data.section.size() <= 30
+      && data.bio is string && data.bio.size() <= 280
+      && data.avatarUrl is string && data.avatarUrl.size() <= 500
+      && (!('coverUrl' in data) || (data.coverUrl is string && data.coverUrl.size() <= 500))
+      && data.badgeIconId is string && data.badgeIconId.size() <= 128
+      && data.badgeIconUrl is string && data.badgeIconUrl.size() <= 500
+      && data.visibility == 'campus'
+      && data.postsCount is int && data.postsCount >= 0
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidStudentPrivate(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt'])
+      && data.keys().hasOnly(['uid', 'email', 'createdAt'])
+      && isValidId(data.uid)
+      && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+      && data.createdAt is timestamp;
+    }
+
+    function isValidCampusPost(data) {
+      return data.keys().hasAll([
+        'id', 'authorUid', 'authorName', 'authorSchoolId', 'authorGrade',
+        'authorAvatarUrl', 'authorBadgeUrl', 'kind', 'caption',
+        'mediaAssetId', 'externalVideoUrl', 'videoSourceType', 'attachedIconUrl',
+        'visibility', 'likesCount', 'commentsCount', 'sharesCount',
+        'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'id', 'authorUid', 'authorName', 'authorSchoolId', 'authorGrade',
+        'authorAvatarUrl', 'authorBadgeUrl', 'kind', 'caption', 'feeling',
+        'mediaAssetId', 'externalVideoUrl', 'videoSourceType', 'attachedIconUrl',
+        'visibility', 'likesCount', 'viewsCount', 'commentsCount', 'sharesCount',
+        'isBoosted', 'boostedAt', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.id)
+      && isValidId(data.authorUid)
+      && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 80
+      && data.authorSchoolId is string && data.authorSchoolId.size() >= 2 && data.authorSchoolId.size() <= 40
+      && data.authorGrade is string && data.authorGrade.size() >= 1 && data.authorGrade.size() <= 40
+      && data.authorAvatarUrl is string && data.authorAvatarUrl.size() <= 500
+      && data.authorBadgeUrl is string && data.authorBadgeUrl.size() <= 500
+      && data.kind in ['photo', 'reel', 'icon', 'text']
+      && data.caption is string && data.caption.size() <= 1000
+      && (!('feeling' in data) || (data.feeling is string && data.feeling.size() <= 60))
+      && data.mediaAssetId is string && data.mediaAssetId.size() <= 128
+      && data.externalVideoUrl is string && data.externalVideoUrl.size() <= 600
+      && data.videoSourceType in ['upload', 'youtube', 'link', 'none']
+      && data.attachedIconUrl is string && data.attachedIconUrl.size() <= 500
+      && data.visibility == 'campus'
+      && data.likesCount is int && data.likesCount >= 0
+      && (!('viewsCount' in data) || (data.viewsCount is int && data.viewsCount >= 0))
+      && data.commentsCount is int && data.commentsCount >= 0
+      && data.sharesCount is int && data.sharesCount >= 0
+      && (!('isBoosted' in data) || data.isBoosted is bool)
+      && (!('boostedAt' in data) || data.boostedAt == null || data.boostedAt is timestamp)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidPostLike(data, postId, uid) {
+      return data.keys().hasAll(['uid', 'postId', 'createdAt'])
+      && data.keys().hasOnly(['uid', 'postId', 'reaction', 'createdAt'])
+      && data.uid == uid
+      && data.postId == postId
+      && (!('reaction' in data) || data.reaction in ['like', 'love', 'haha', 'wow', 'clap'])
+      && data.createdAt is timestamp;
+    }
+
+    function isValidPostComment(data, postId, commentId) {
+      return data.keys().hasAll([
+        'id', 'postId', 'authorUid', 'authorName', 'authorSchoolId',
+        'authorBadgeUrl', 'text', 'createdAt'
+      ]) && data.keys().hasOnly([
+        'id', 'postId', 'authorUid', 'authorName', 'authorSchoolId',
+        'authorBadgeUrl', 'text', 'createdAt'
+      ])
+      && data.id == commentId
+      && data.postId == postId
+      && isValidId(data.authorUid)
+      && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 80
+      && data.authorSchoolId is string && data.authorSchoolId.size() >= 2 && data.authorSchoolId.size() <= 40
+      && data.authorBadgeUrl is string && data.authorBadgeUrl.size() <= 500
+      && data.text is string && data.text.size() >= 1 && data.text.size() <= 400
+      && data.createdAt is timestamp;
+    }
+
+    function isValidPostShare(data, postId, shareId) {
+      return data.keys().hasAll(['id', 'postId', 'sharedByUid', 'channel', 'createdAt'])
+      && data.keys().hasOnly(['id', 'postId', 'sharedByUid', 'channel', 'createdAt'])
+      && data.id == shareId
+      && data.postId == postId
+      && isValidId(data.sharedByUid)
+      && data.channel in ['copy_link', 'repost']
+      && data.createdAt is timestamp;
+    }
+
+    function isValidSavedPost(data, uid, postId) {
+      return data.keys().hasAll(['uid', 'postId', 'createdAt'])
+      && data.keys().hasOnly(['uid', 'postId', 'createdAt'])
+      && data.uid == uid
+      && data.postId == postId
+      && data.createdAt is timestamp;
+    }
+
+    function isValidFriendship(data, pairId) {
+      return data.keys().hasAll([
+        'id', 'users', 'requesterUid', 'recipientUid', 'status', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'id', 'users', 'requesterUid', 'recipientUid', 'status', 'createdAt', 'updatedAt'
+      ])
+      && data.id == pairId
+      && data.users is list && data.users.size() == 2
+      && data.users[0] is string && data.users[1] is string
+      && data.requesterUid in data.users
+      && data.recipientUid in data.users
+      && data.requesterUid != data.recipientUid
+      && data.status in ['pending', 'accepted']
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data, uid, notifId) {
+      return data.keys().hasAll([
+        'id', 'recipientUid', 'actorUid', 'actorName', 'actorAvatarUrl',
+        'type', 'postId', 'previewText', 'read', 'createdAt'
+      ]) && data.keys().hasOnly([
+        'id', 'recipientUid', 'actorUid', 'actorName', 'actorAvatarUrl',
+        'type', 'postId', 'previewText', 'read', 'createdAt'
+      ])
+      && data.id == notifId
+      && data.recipientUid == uid
+      && isValidId(data.actorUid)
+      && data.actorName is string && data.actorName.size() >= 2 && data.actorName.size() <= 80
+      && data.actorAvatarUrl is string && data.actorAvatarUrl.size() <= 500
+      && data.type in ['like', 'comment', 'share', 'friend_request', 'friend_accept']
+      && data.postId is string && data.postId.size() <= 128
+      && data.previewText is string && data.previewText.size() <= 140
+      && data.read is bool
+      && data.createdAt is timestamp;
+    }
+
+    function isValidMediaAsset(data, assetId) {
+      return data.keys().hasAll([
+        'id', 'ownerUid', 'mimeType', 'kind', 'isChunked',
+        'chunkCount', 'inlineDataUrl', 'createdAt'
+      ]) && data.keys().hasOnly([
+        'id', 'ownerUid', 'mimeType', 'kind', 'isChunked',
+        'chunkCount', 'inlineDataUrl', 'createdAt'
+      ])
+      && data.id == assetId
+      && isValidId(data.ownerUid)
+      && data.mimeType is string && data.mimeType.size() >= 3 && data.mimeType.size() <= 80
+      && data.kind in ['photo', 'icon', 'video']
+      && data.isChunked is bool
+      && data.chunkCount is int && data.chunkCount >= 0 && data.chunkCount <= 8
+      && data.inlineDataUrl is string && data.inlineDataUrl.size() <= 550000
+      && data.createdAt is timestamp;
+    }
+
+    function isValidMediaChunk(data, assetId, chunkIndex) {
+      return data.keys().hasAll(['assetId', 'index', 'ownerUid', 'data'])
+      && data.keys().hasOnly(['assetId', 'index', 'ownerUid', 'data'])
+      && data.assetId == assetId
+      && data.index is int && data.index >= 0 && data.index <= 7
+      && string(data.index) == chunkIndex
+      && isValidId(data.ownerUid)
+      && data.data is string && data.data.size() >= 1 && data.data.size() <= 550000;
+    }
+
+    // ------------------------------------------------------------------
+    // Collection Match Rules
+    // ------------------------------------------------------------------
+
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // Campus Admins
+    match /admins/{uid} {
+      allow get: if isVerifiedStudent() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && isValidId(uid)
+        && isValidAdminDoc(incoming(), uid)
+        && incoming().grantedByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // Official Campus Announcements
+    match /announcements/{announcementId} {
+      allow get: if isVerifiedStudent() && isValidId(announcementId);
+      allow list: if isVerifiedStudent() && existing().visibility == 'campus';
+      allow create: if isAdmin()
+        && isValidId(announcementId)
+        && isValidAnnouncement(incoming(), announcementId)
+        && incoming().authorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(announcementId)
+        && isValidAnnouncement(incoming(), announcementId)
+        && incoming().id == existing().id
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(announcementId);
+    }
+
+    // Public Student Profiles & Saved Posts
+    match /students/{uid} {
+      allow get: if isVerifiedStudent() && isValidId(uid);
+      allow list: if isVerifiedStudent() && existing().visibility == 'campus';
+      allow create: if isOwner(uid)
+        && isValidId(uid)
+        && isValidStudentProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().postsCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedStudent()
+        && isValidId(uid)
+        && isValidStudentProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(uid) && (
+            (incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'schoolId', 'gradeClass', 'section', 'bio',
+              'avatarUrl', 'coverUrl', 'badgeIconId', 'badgeIconUrl', 'updatedAt'
+            ]))
+            ||
+            (incoming().diff(existing()).affectedKeys().hasOnly(['postsCount', 'updatedAt'])
+              && incoming().postsCount == existing().postsCount + 1)
+            ||
+            (incoming().diff(existing()).affectedKeys().hasOnly(['postsCount', 'updatedAt'])
+              && incoming().postsCount == existing().postsCount - 1
+              && incoming().postsCount >= 0)
+          ))
+        );
+      allow delete: if false;
+
+      match /saved/{postId} {
+        allow get: if isOwner(uid) && isValidId(postId);
+        allow list: if isOwner(uid) && existing().uid == uid;
+        allow create: if isOwner(uid)
+          && isValidId(postId)
+          && isValidSavedPost(incoming(), uid, postId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isOwner(uid) && isValidId(postId);
+      }
+    }
+
+    // Owner-Only Private Student PII
+    match /studentPrivate/{uid} {
+      allow get: if isOwner(uid) && isValidId(uid);
+      allow list: if false;
+      allow create: if isOwner(uid)
+        && isValidId(uid)
+        && isValidStudentPrivate(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Campus Posts & Reels
+    match /posts/{postId} {
+      allow get: if isVerifiedStudent() && isValidId(postId);
+      allow list: if isVerifiedStudent() && existing().visibility == 'campus';
+      allow create: if isVerifiedStudent()
+        && isValidId(postId)
+        && isValidCampusPost(incoming())
+        && incoming().id == postId
+        && incoming().authorUid == request.auth.uid
+        && incoming().likesCount == 0
+        && (!('viewsCount' in incoming()) || incoming().viewsCount == 0)
+        && incoming().commentsCount == 0
+        && incoming().sharesCount == 0
+        && (!('isBoosted' in incoming()) || incoming().isBoosted == false)
+        && (!('boostedAt' in incoming()) || incoming().boostedAt == null)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/students/$(request.auth.uid));
+
+      allow update: if isVerifiedStudent()
+        && isValidId(postId)
+        && isValidCampusPost(incoming())
+        && incoming().id == existing().id
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().authorUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['caption', 'updatedAt']))
+          ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt'])
+            && incoming().likesCount == existing().likesCount + 1
+            && existsAfter(/databases/$(database)/documents/posts/$(postId)/likes/$(request.auth.uid)))
+          ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt'])
+            && incoming().likesCount == existing().likesCount - 1
+            && incoming().likesCount >= 0
+            && !existsAfter(/databases/$(database)/documents/posts/$(postId)/likes/$(request.auth.uid)))
+          ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['viewsCount', 'updatedAt'])
+            && (
+              (!('viewsCount' in existing()) && incoming().viewsCount == 1)
+              || ('viewsCount' in existing() && incoming().viewsCount == existing().viewsCount + 1)
+            ))
+          ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount', 'updatedAt'])
+            && incoming().commentsCount == existing().commentsCount + 1)
+          ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['sharesCount', 'updatedAt'])
+            && incoming().sharesCount == existing().sharesCount + 1)
+        );
+
+      allow delete: if isVerifiedStudent()
+        && isValidId(postId)
+        && (existing().authorUid == request.auth.uid || isAdmin());
+
+      match /likes/{uid} {
+        allow get: if isVerifiedStudent() && isValidId(postId) && isValidId(uid);
+        allow list: if isVerifiedStudent() && existing().uid == request.auth.uid;
+        allow create: if isOwner(uid)
+          && isValidId(postId)
+          && isValidId(uid)
+          && isValidPostLike(incoming(), postId, uid)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/posts/$(postId));
+        allow update: if isOwner(uid)
+          && isValidId(postId)
+          && isValidId(uid)
+          && isValidPostLike(incoming(), postId, uid)
+          && incoming().uid == existing().uid
+          && incoming().postId == existing().postId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['reaction']);
+        allow delete: if isOwner(uid) && isValidId(postId) && isValidId(uid);
+      }
+
+      match /comments/{commentId} {
+        allow get: if isVerifiedStudent() && isValidId(postId) && isValidId(commentId);
+        allow list: if isVerifiedStudent() && existing().postId == postId;
+        allow create: if isVerifiedStudent()
+          && isValidId(postId)
+          && isValidId(commentId)
+          && isValidPostComment(incoming(), postId, commentId)
+          && incoming().authorUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/posts/$(postId));
+        allow update: if false;
+        allow delete: if isVerifiedStudent()
+          && isValidId(postId)
+          && isValidId(commentId)
+          && (existing().authorUid == request.auth.uid || isAdmin());
+      }
+
+      match /shares/{shareId} {
+        allow get: if isVerifiedStudent() && isValidId(postId) && isValidId(shareId);
+        allow list: if isVerifiedStudent() && existing().sharedByUid == request.auth.uid;
+        allow create: if isVerifiedStudent()
+          && isValidId(postId)
+          && isValidId(shareId)
+          && isValidPostShare(incoming(), postId, shareId)
+          && incoming().sharedByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/posts/$(postId));
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+
+    // Friendships & Friend Requests
+    match /friendships/{pairId} {
+      allow get: if isVerifiedStudent() && isValidId(pairId)
+        && (resource == null || request.auth.uid in existing().users);
+      allow list: if isVerifiedStudent() && request.auth.uid in existing().users;
+      allow create: if isVerifiedStudent()
+        && isValidId(pairId)
+        && isValidFriendship(incoming(), pairId)
+        && incoming().requesterUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedStudent()
+        && isValidId(pairId)
+        && isValidFriendship(incoming(), pairId)
+        && existing().recipientUid == request.auth.uid
+        && existing().status == 'pending'
+        && incoming().status == 'accepted'
+        && incoming().id == existing().id
+        && incoming().users == existing().users
+        && incoming().requesterUid == existing().requesterUid
+        && incoming().recipientUid == existing().recipientUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isVerifiedStudent()
+        && isValidId(pairId)
+        && (request.auth.uid in existing().users || isAdmin());
+    }
+
+    // Activity Notifications
+    match /notifications/{uid}/items/{notifId} {
+      allow get: if isOwner(uid) && isValidId(notifId);
+      allow list: if isOwner(uid) && existing().recipientUid == uid;
+      allow create: if isVerifiedStudent()
+        && isValidId(uid)
+        && isValidId(notifId)
+        && isValidNotification(incoming(), uid, notifId)
+        && incoming().actorUid == request.auth.uid
+        && incoming().read == false
+        && incoming().createdAt == request.time;
+      allow update: if isOwner(uid)
+        && isValidId(notifId)
+        && isValidNotification(incoming(), uid, notifId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read'])
+        && incoming().id == existing().id
+        && incoming().recipientUid == existing().recipientUid
+        && incoming().actorUid == existing().actorUid
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isOwner(uid) && isValidId(notifId);
+    }
+
+    // Media Assets (Compressed photos, avatars, cover banners)
+    match /mediaAssets/{assetId} {
+      allow get: if isVerifiedStudent() && isValidId(assetId);
+      allow list: if isVerifiedStudent() && existing().ownerUid == request.auth.uid;
+      allow create: if isVerifiedStudent()
+        && isValidId(assetId)
+        && isValidMediaAsset(incoming(), assetId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedStudent()
+        && isValidId(assetId)
+        && (existing().ownerUid == request.auth.uid || isAdmin());
+
+      match /chunks/{chunkIndex} {
+        allow get: if isVerifiedStudent() && isValidId(assetId) && isValidId(chunkIndex);
+        allow list: if isVerifiedStudent() && existing().assetId == assetId;
+        allow create: if isVerifiedStudent()
+          && isValidId(assetId)
+          && isValidId(chunkIndex)
+          && isValidMediaChunk(incoming(), assetId, chunkIndex)
+          && incoming().ownerUid == request.auth.uid
+          && existsAfter(/databases/$(database)/documents/mediaAssets/$(assetId));
+        allow update: if false;
+        allow delete: if isVerifiedStudent()
+          && isValidId(assetId)
+          && isValidId(chunkIndex)
+          && (existing().ownerUid == request.auth.uid || isAdmin());
+      }
+    }
+  }
+}

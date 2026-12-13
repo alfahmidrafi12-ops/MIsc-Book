@@ -1,0 +1,6 @@
+{
+  "name": "MISC Students Book",
+  "description": "A modern futuristic social campus hub for school students to share photos, reels, and custom icons with classmates.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
