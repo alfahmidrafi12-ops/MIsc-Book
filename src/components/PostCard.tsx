@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Bookmark,
@@ -62,6 +62,22 @@ export const PostCard: React.FC<PostCardProps> = ({
   const [pickerOpen, setPickerOpen] = useState(false);
   const hoverTimerRef = useRef<number | null>(null);
   const longPressRef = useRef<number | null>(null);
+  const pickerContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!pickerOpen) return;
+    const handleOutside = (e: MouseEvent | TouchEvent) => {
+      if (pickerContainerRef.current && !pickerContainerRef.current.contains(e.target as Node)) {
+        setPickerOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside, { passive: true });
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+    };
+  }, [pickerOpen]);
 
   const kindLabel =
     post.kind === 'reel' ? 'Reel' : post.kind === 'photo' ? 'Photo' : 'Status';
@@ -111,21 +127,26 @@ export const PostCard: React.FC<PostCardProps> = ({
 
   return (
     <motion.article
-      initial={{ opacity: 0, y: 14 }}
+      initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{
-        duration: 0.28,
-        delay: Math.min(index * 0.04, 0.2),
-        ease: [0.16, 1, 0.3, 1],
+        duration: 0.24,
+        delay: Math.min(index * 0.025, 0.12),
+        ease: [0.22, 1, 0.36, 1],
       }}
-      className="bg-white sm:rounded-2xl border-y sm:border border-slate-200/90 fb-card-hover overflow-visible"
+      className={`bg-white sm:rounded-2xl border-y sm:border fb-card-hover overflow-visible relative ${
+        post.isBoosted ? 'border-[#1877F2]/35' : 'border-[#E4E6EB]'
+      }`}
     >
+      {post.isBoosted && (
+        <div className="h-[3px] sm:rounded-t-2xl bg-gradient-to-r from-[#1877F2] via-[#4599FF] to-[#31A24C]" />
+      )}
       {/* Author Header */}
       <div className="px-4 pt-3.5 pb-2.5 flex items-start justify-between gap-3">
         <button
           type="button"
           onClick={() => onOpenAuthor(post.authorUid)}
-          className="flex items-center gap-2.5 text-left min-w-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D91E2A] rounded-xl"
+          className="flex items-center gap-2.5 text-left min-w-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1877F2] rounded-xl"
         >
           <AssetImage
             src={post.authorAvatarUrl}
@@ -171,13 +192,13 @@ export const PostCard: React.FC<PostCardProps> = ({
             onClick={() => void onToggleSave(post.id)}
             aria-label={isSaved ? 'Remove from saved posts' : 'Save post'}
             title={isSaved ? 'Saved' : 'Save post'}
-            className={`min-h-[38px] min-w-[38px] rounded-full flex items-center justify-center transition-colors ${
+            className={`min-h-[42px] min-w-[42px] rounded-full flex items-center justify-center transition-colors ${
               isSaved
-                ? 'text-[#0B7A2C] bg-emerald-50'
-                : 'text-slate-400 hover:text-slate-700 hover:bg-slate-100'
+                ? 'text-[#1877F2] bg-[#E7F3FF]'
+                : 'text-[#65676B] hover:text-[#050505] hover:bg-[#F0F2F5]'
             }`}
           >
-            <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-[#0B7A2C]' : ''}`} />
+            <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-[#1877F2]' : ''}`} />
           </motion.button>
 
           {isAuthor && (
@@ -191,7 +212,7 @@ export const PostCard: React.FC<PostCardProps> = ({
                       setEditing((prev) => !prev);
                     }}
                     aria-label="Edit caption"
-                    className="min-h-[38px] min-w-[38px] rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors"
+                    className="min-h-[42px] min-w-[42px] rounded-full text-[#65676B] hover:text-[#050505] hover:bg-[#F0F2F5] flex items-center justify-center transition-colors"
                   >
                     <Pencil className="w-4 h-4" />
                   </button>
@@ -199,18 +220,18 @@ export const PostCard: React.FC<PostCardProps> = ({
                     type="button"
                     onClick={() => setConfirmDelete(true)}
                     aria-label="Delete post"
-                    className="min-h-[38px] min-w-[38px] rounded-full text-slate-400 hover:text-[#D91E2A] hover:bg-red-50 flex items-center justify-center transition-colors"
+                    className="min-h-[42px] min-w-[42px] rounded-full text-[#65676B] hover:text-[#E41E3F] hover:bg-rose-50 flex items-center justify-center transition-colors"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </>
               ) : (
-                <div className="flex items-center gap-1.5 bg-red-50 border border-red-200 rounded-full px-2.5 py-1 ml-1">
-                  <span className="text-xs font-medium text-[#D91E2A]">Delete?</span>
+                <div className="flex items-center gap-1.5 bg-rose-50 border border-rose-200 rounded-full px-2.5 py-1 ml-1">
+                  <span className="text-xs font-medium text-[#E41E3F]">Delete?</span>
                   <button
                     type="button"
                     onClick={() => void onDeletePost(post)}
-                    className="p-1 rounded-full text-[#D91E2A] hover:bg-red-100"
+                    className="p-1 rounded-full text-[#E41E3F] hover:bg-rose-100"
                     aria-label="Confirm delete"
                   >
                     <Check className="w-3.5 h-3.5" />
@@ -218,7 +239,7 @@ export const PostCard: React.FC<PostCardProps> = ({
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(false)}
-                    className="p-1 rounded-full text-slate-600 hover:bg-slate-200"
+                    className="p-1 rounded-full text-[#65676B] hover:bg-[#E4E6EB]"
                     aria-label="Cancel delete"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -238,13 +259,13 @@ export const PostCard: React.FC<PostCardProps> = ({
             onChange={(e) => setDraftCaption(e.target.value)}
             maxLength={SCHEMA_LIMITS.captionMax}
             rows={3}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-[#D91E2A] resize-none"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-[#E4E6EB] text-sm text-[#050505] focus:outline-none focus:border-[#1877F2] resize-none"
           />
           <div className="flex items-center justify-end gap-2">
             <button
               type="button"
               onClick={() => setEditing(false)}
-              className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100"
+              className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#65676B] hover:bg-[#F0F2F5]"
             >
               Cancel
             </button>
@@ -252,7 +273,7 @@ export const PostCard: React.FC<PostCardProps> = ({
               type="button"
               onClick={handleSaveCaption}
               disabled={savingEdit}
-              className="px-3.5 py-1.5 rounded-lg bg-[#D91E2A] text-white text-xs font-semibold hover:bg-[#B91520] disabled:opacity-60"
+              className="px-3.5 py-1.5 rounded-lg bg-[#1877F2] text-white text-xs font-semibold hover:bg-[#166FE5] disabled:opacity-60"
             >
               {savingEdit ? 'Saving...' : 'Save'}
             </button>
@@ -289,15 +310,15 @@ export const PostCard: React.FC<PostCardProps> = ({
         >
           <motion.span
             key={activeReactionMeta?.id || 'default'}
-            initial={{ scale: 0.7 }}
-            animate={{ scale: 1 }}
-            transition={{ type: 'spring', stiffness: 450, damping: 18 }}
+            initial={{ scale: 0.65 }}
+            animate={{ scale: [0.65, 1.25, 1] }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
             className="inline-flex items-center"
           >
             {activeReactionMeta ? (
               <span className="text-sm leading-none">{activeReactionMeta.emoji}</span>
             ) : (
-              <span className="w-5 h-5 rounded-full bg-[#D91E2A] text-white inline-flex items-center justify-center">
+              <span className="w-5 h-5 rounded-full bg-gradient-to-tr from-[#1877F2] to-[#4599FF] text-white inline-flex items-center justify-center shadow-xs">
                 <ThumbsUp className="w-3 h-3 fill-white" />
               </span>
             )}
@@ -330,8 +351,9 @@ export const PostCard: React.FC<PostCardProps> = ({
       </div>
 
       {/* Equal-Thirds Facebook Action Bar with Animated Reaction Picker */}
-      <div className="mx-3 border-t border-slate-200/80 py-1 grid grid-cols-3 gap-1 relative">
+      <div className="mx-2 sm:mx-3 border-t border-slate-200/80 py-1 grid grid-cols-3 gap-1 relative">
         <div
+          ref={pickerContainerRef}
           className="relative"
           onMouseEnter={openPickerDelayed}
           onMouseLeave={closePickerDelayed}
@@ -366,7 +388,7 @@ export const PostCard: React.FC<PostCardProps> = ({
                     onClick={() => void handleSelectReaction(userReaction === r.id ? null : r.id)}
                     title={r.label}
                     className={`w-9 h-9 rounded-full text-xl flex items-center justify-center ${
-                      userReaction === r.id ? 'bg-slate-100 ring-2 ring-[#D91E2A]/30' : ''
+                      userReaction === r.id ? 'bg-[#E7F3FF] ring-2 ring-[#1877F2]/35' : ''
                     }`}
                   >
                     {r.emoji}
@@ -389,8 +411,16 @@ export const PostCard: React.FC<PostCardProps> = ({
             disabled={busyReact}
             className={`w-full min-h-[44px] rounded-xl inline-flex items-center justify-center gap-2 text-sm font-semibold transition-colors whitespace-nowrap ${
               activeReactionMeta
-                ? `${activeReactionMeta.colorClass} bg-red-50/60`
-                : 'text-slate-600 hover:bg-[#F0F2F5] hover:text-slate-900'
+                ? `${activeReactionMeta.colorClass} ${
+                    activeReactionMeta.id === 'love'
+                      ? 'bg-rose-50/80'
+                      : activeReactionMeta.id === 'clap'
+                        ? 'bg-emerald-50/80'
+                        : activeReactionMeta.id === 'haha' || activeReactionMeta.id === 'wow'
+                          ? 'bg-amber-50/80'
+                          : 'bg-[#E7F3FF]'
+                  }`
+                : 'text-[#65676B] hover:bg-[#F0F2F5] hover:text-[#050505]'
             }`}
           >
             {activeReactionMeta ? (

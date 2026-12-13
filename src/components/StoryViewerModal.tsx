@@ -193,7 +193,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                       onClose();
                       onWatchReels();
                     }}
-                    className="h-10 px-4 rounded-full bg-[#D91E2A] hover:bg-[#B91520] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                    className="h-10 px-4 rounded-full bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                   >
                     <Clapperboard className="w-3.5 h-3.5" />
                     Open Reels

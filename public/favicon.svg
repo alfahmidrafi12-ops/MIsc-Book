@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="fbBlueGrad" x1="16" y1="12" x2="112" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2D88FF" />
+      <stop offset="100%" stop-color="#1877F2" />
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="34" fill="url(#fbBlueGrad)" />
+  <path
+    d="M64 26L28 41.5L64 57L100 41.5L64 26Z"
+    fill="#FFFFFF"
+  />
+  <path
+    d="M93 46V62"
+    stroke="#FFFFFF"
+    stroke-width="4.5"
+    stroke-linecap="round"
+  />
+  <circle cx="93" cy="65" r="3.5" fill="#E7F3FF" />
+  <path
+    d="M34 95V62C34 59.5 36.5 58 38.8 59.2L64 72L89.2 59.2C91.5 58 94 59.5 94 62V95C94 97.2 92.2 99 90 99H81.5C79.3 99 77.5 97.2 77.5 95V76.5L67.6 81.8C65.3 83 62.7 83 60.4 81.8L50.5 76.5V95C50.5 97.2 48.7 99 46.5 99H38C35.8 99 34 97.2 34 95Z"
+    fill="#FFFFFF"
+  />
+</svg>

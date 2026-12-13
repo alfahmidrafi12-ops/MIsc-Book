@@ -85,19 +85,20 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
-          className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4"
+          transition={{ duration: 0.16 }}
+          className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
           onClick={onClose}
         >
           <motion.div
-            initial={{ y: 36, opacity: 0, scale: 0.96 }}
+            initial={{ y: 32, opacity: 0, scale: 0.97 }}
             animate={{ y: 0, opacity: 1, scale: 1 }}
-            exit={{ y: 24, opacity: 0, scale: 0.96 }}
-            transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-            className="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-2xl border border-slate-200 shadow-2xl flex flex-col max-h-[85vh]"
+            exit={{ y: 24, opacity: 0, scale: 0.97 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+            className="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-2xl border border-slate-200/90 shadow-2xl flex flex-col max-h-[85vh]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+            <div className="w-10 h-1 rounded-full bg-slate-300 mx-auto mt-2.5 sm:hidden shrink-0" />
+            <div className="px-5 py-3.5 sm:py-4 border-b border-slate-200/80 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="font-display text-base font-bold text-slate-900 truncate">
                   Comments on {post.authorName}&apos;s Post
@@ -118,14 +119,14 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
 
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
               {error && (
-                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-[#D91E2A]">
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-[#E41E3F]">
                   {error}
                 </div>
               )}
 
               {loading ? (
-                <div className="py-10 flex items-center justify-center gap-2 text-sm text-slate-500">
-                  <Loader2 className="w-4 h-4 animate-spin text-[#D91E2A]" />
+                <div className="py-10 flex items-center justify-center gap-2 text-sm text-[#65676B]">
+                  <Loader2 className="w-4 h-4 animate-spin text-[#1877F2]" />
                   Loading comments...
                 </div>
               ) : comments.length === 0 ? (
@@ -141,9 +142,13 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
                   return (
                     <motion.div
                       key={comment.id}
-                      initial={{ opacity: 0, y: 8 }}
+                      initial={{ opacity: 0, y: 6 }}
                       animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.2, delay: Math.min(idx * 0.03, 0.15) }}
+                      transition={{
+                        duration: 0.16,
+                        ease: [0.22, 1, 0.36, 1],
+                        delay: Math.min(idx * 0.02, 0.1),
+                      }}
                       className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100 last:border-b-0"
                     >
                       <div className="flex items-start gap-2.5 min-w-0">
@@ -177,7 +182,7 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
                           type="button"
                           onClick={() => handleDelete(comment.id)}
                           aria-label="Delete comment"
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-[#D91E2A] hover:bg-red-50 shrink-0"
+                          className="p-1.5 rounded-lg text-[#65676B] hover:text-[#E41E3F] hover:bg-rose-50 shrink-0"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -190,12 +195,12 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
 
             <form
               onSubmit={handleSubmit}
-              className="p-4 border-t border-slate-200 bg-slate-50/70 rounded-b-2xl flex items-center gap-2.5"
+              className="p-3.5 sm:p-4 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] sm:pb-4 border-t border-[#E4E6EB] bg-[#F0F2F5]/60 sm:rounded-b-2xl flex items-center gap-2.5"
             >
               <AssetImage
                 src={student.avatarUrl}
                 alt={student.fullName}
-                className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
+                className="w-8 h-8 rounded-full object-cover border border-[#E4E6EB] shrink-0"
               />
               <input
                 type="text"
@@ -203,13 +208,13 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
                 onChange={(e) => setText(e.target.value)}
                 maxLength={SCHEMA_LIMITS.commentMax}
                 placeholder="Write a comment..."
-                className="flex-1 h-10 px-3.5 rounded-full border border-slate-200 bg-white text-sm text-slate-900 focus:outline-none focus:border-[#D91E2A]"
+                className="flex-1 h-10 px-3.5 rounded-full border border-[#E4E6EB] bg-white text-sm text-[#050505] focus:outline-none focus:border-[#1877F2] focus:ring-2 focus:ring-[#1877F2]/15 transition-all"
               />
               <motion.button
                 type="submit"
                 whileTap={{ scale: 0.94 }}
                 disabled={submitting || !text.trim()}
-                className="h-10 px-4 rounded-full bg-[#D91E2A] text-white text-sm font-semibold hover:bg-[#B91520] disabled:opacity-50 inline-flex items-center gap-1.5 shrink-0"
+                className="h-10 px-4 rounded-full bg-[#1877F2] text-white text-sm font-semibold hover:bg-[#166FE5] disabled:opacity-50 inline-flex items-center gap-1.5 shrink-0 transition-colors"
               >
                 {submitting ? (
                   <Loader2 className="w-4 h-4 animate-spin" />

@@ -70,16 +70,16 @@ export const ShareModal: React.FC<ShareModalProps> = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
-          className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-4"
+          transition={{ duration: 0.16 }}
+          className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={onClose}
         >
           <motion.div
-            initial={{ y: 24, opacity: 0, scale: 0.95 }}
+            initial={{ y: 20, opacity: 0, scale: 0.96 }}
             animate={{ y: 0, opacity: 1, scale: 1 }}
-            exit={{ y: 16, opacity: 0, scale: 0.96 }}
-            transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-            className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl p-5 space-y-4"
+            exit={{ y: 14, opacity: 0, scale: 0.97 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+            className="w-full max-w-md bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3">
@@ -88,32 +88,37 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label="Close share modal"
-                className="min-h-[36px] min-w-[36px] rounded-xl text-slate-500 hover:bg-slate-100 flex items-center justify-center"
+                className="min-h-[36px] min-w-[36px] rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition-colors flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {error && (
-              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-[#D91E2A]">
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-[#E41E3F]">
                 {error}
               </div>
             )}
 
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
-              <span className="text-xs font-mono-tabular text-slate-600 truncate">{shareUrl}</span>
-              <button
+            <div className="p-3 rounded-xl bg-[#F0F2F5]/80 border border-[#E4E6EB] flex items-center justify-between gap-2">
+              <span className="text-xs font-mono-tabular text-[#65676B] truncate">{shareUrl}</span>
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.95 }}
                 onClick={handleCopyLink}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-800 hover:bg-slate-100 shrink-0"
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors shrink-0 ${
+                  copied
+                    ? 'bg-[#E7F3FF] border-[#1877F2]/30 text-[#1877F2]'
+                    : 'bg-white border-[#E4E6EB] text-[#050505] hover:bg-[#E4E6EB]/70'
+                }`}
               >
                 {copied ? (
-                  <Check className="w-3.5 h-3.5 text-[#0B7A2C]" />
+                  <Check className="w-3.5 h-3.5 text-[#31A24C]" />
                 ) : (
                   <Copy className="w-3.5 h-3.5" />
                 )}
                 <span>{copied ? 'Copied' : 'Copy Link'}</span>
-              </button>
+              </motion.button>
             </div>
 
             <motion.button
@@ -121,7 +126,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
               whileTap={{ scale: 0.97 }}
               onClick={handleRepost}
               disabled={reposting}
-              className="w-full h-11 rounded-xl bg-[#0B7A2C] text-white text-sm font-semibold hover:bg-[#096424] disabled:opacity-60 inline-flex items-center justify-center gap-2 transition-colors"
+              className="w-full h-11 rounded-xl bg-[#1877F2] text-white text-sm font-semibold hover:bg-[#166FE5] disabled:opacity-60 inline-flex items-center justify-center gap-2 transition-colors"
             >
               {reposting ? (
                 <>

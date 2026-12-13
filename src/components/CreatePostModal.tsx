@@ -187,25 +187,26 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
-          className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4"
+          transition={{ duration: 0.16 }}
+          className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
           onClick={onClose}
         >
           <motion.div
-            initial={{ y: 36, opacity: 0, scale: 0.96 }}
+            initial={{ y: 32, opacity: 0, scale: 0.97 }}
             animate={{ y: 0, opacity: 1, scale: 1 }}
-            exit={{ y: 24, opacity: 0, scale: 0.96 }}
-            transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-            className="w-full sm:max-w-xl bg-white rounded-t-3xl sm:rounded-2xl border border-slate-200 shadow-2xl flex flex-col max-h-[90vh]"
+            exit={{ y: 24, opacity: 0, scale: 0.97 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+            className="w-full sm:max-w-xl bg-white rounded-t-3xl sm:rounded-2xl border border-slate-200/90 shadow-2xl flex flex-col max-h-[90vh]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+            <div className="w-10 h-1 rounded-full bg-slate-300 mx-auto mt-2.5 sm:hidden shrink-0" />
+            <div className="px-5 py-3.5 sm:py-4 border-b border-slate-200/80 flex items-center justify-between gap-3">
               <h2 className="font-display text-lg font-bold text-slate-900">Create Post</h2>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Close create composer"
-                className="min-h-[38px] min-w-[38px] rounded-full text-slate-500 hover:bg-slate-100 flex items-center justify-center"
+                className="min-h-[38px] min-w-[38px] rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition-colors flex items-center justify-center"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -244,9 +245,9 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
               </div>
             </div>
 
-            <form onSubmit={handlePublish} className="p-5 space-y-4 overflow-y-auto">
+            <form onSubmit={handlePublish} className="p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:pb-5 space-y-4 overflow-y-auto">
               {error && (
-                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-[#D91E2A]">
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-[#E41E3F]">
                   {error}
                 </div>
               )}
@@ -254,9 +255,9 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
               {kind === 'photo' && (
                 <div className="space-y-3">
                   {!photoPreview ? (
-                    <label className="border-2 border-dashed border-slate-200 hover:border-[#D91E2A] rounded-2xl p-8 flex flex-col items-center justify-center gap-2 text-center cursor-pointer bg-slate-50/50 transition-colors">
-                      <Upload className="w-6 h-6 text-[#D91E2A]" />
-                      <span className="text-sm font-semibold text-slate-800">Add a Photo</span>
+                    <label className="border-2 border-dashed border-[#E4E6EB] hover:border-[#1877F2] hover:bg-[#E7F3FF]/45 rounded-2xl p-8 flex flex-col items-center justify-center gap-2 text-center cursor-pointer bg-[#F0F2F5]/60 transition-all duration-200 group">
+                      <Upload className="w-6 h-6 text-[#1877F2] group-hover:-translate-y-0.5 transition-transform" />
+                      <span className="text-sm font-semibold text-[#050505]">Add a Photo</span>
                       <span className="text-xs text-slate-500">JPG, PNG, or WebP</span>
                       <input
                         type="file"
@@ -316,12 +317,12 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
 
                   {videoMode === 'upload' ? (
                     !videoPreviewUrl ? (
-                      <label className="border-2 border-dashed border-slate-200 hover:border-[#0B7A2C] rounded-2xl p-7 flex flex-col items-center justify-center gap-2 text-center cursor-pointer bg-slate-50/50 transition-colors">
-                        <Clapperboard className="w-6 h-6 text-[#0B7A2C]" />
-                        <span className="text-sm font-semibold text-slate-800">
+                      <label className="border-2 border-dashed border-[#E4E6EB] hover:border-[#1877F2] hover:bg-[#E7F3FF]/45 rounded-2xl p-7 flex flex-col items-center justify-center gap-2 text-center cursor-pointer bg-[#F0F2F5]/60 transition-all duration-200 group">
+                        <Clapperboard className="w-6 h-6 text-[#1877F2] group-hover:-translate-y-0.5 transition-transform" />
+                        <span className="text-sm font-semibold text-[#050505]">
                           Choose a video from your device
                         </span>
-                        <span className="text-xs text-slate-500">
+                        <span className="text-xs text-[#65676B]">
                           Supports MP4, WebM, MOV, or MKV of any length
                         </span>
                         <input
@@ -333,7 +334,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                       </label>
                     ) : (
                       <div className="space-y-2">
-                        <div className="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-950">
+                        <div className="relative rounded-2xl overflow-hidden border border-[#E4E6EB] bg-slate-950">
                           <video
                             src={videoPreviewUrl}
                             controls
@@ -347,13 +348,13 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                               setUploadProgress(null);
                             }}
                             disabled={submitting}
-                            className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-white text-slate-900 text-xs font-semibold disabled:opacity-50"
+                            className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-white text-[#050505] text-xs font-semibold disabled:opacity-50"
                           >
                             Replace
                           </button>
                         </div>
                         {videoFile && (
-                          <div className="flex items-center justify-between text-xs text-slate-500 px-1">
+                          <div className="flex items-center justify-between text-xs text-[#65676B] px-1">
                             <span className="truncate">{videoFile.name}</span>
                             <span className="font-mono-tabular shrink-0 ml-2">
                               {(videoFile.size / (1024 * 1024)).toFixed(1)} MB
@@ -362,13 +363,13 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                         )}
                         {uploadProgress !== null && (
                           <div className="space-y-1">
-                            <div className="flex items-center justify-between text-xs font-medium text-slate-700">
+                            <div className="flex items-center justify-between text-xs font-medium text-[#050505]">
                               <span>Uploading video...</span>
                               <span className="font-mono-tabular">{uploadProgress}%</span>
                             </div>
-                            <div className="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+                            <div className="w-full h-2 rounded-full bg-[#E4E6EB] overflow-hidden">
                               <div
-                                className="h-full bg-[#0B7A2C] transition-all duration-150"
+                                className="h-full bg-[#1877F2] transition-all duration-150"
                                 style={{ width: `${uploadProgress}%` }}
                               />
                             </div>
@@ -384,7 +385,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                         onChange={(e) => setExternalVideoUrl(e.target.value)}
                         maxLength={SCHEMA_LIMITS.externalUrlMax}
                         placeholder="Paste YouTube, Google Drive, or direct video link..."
-                        className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-[#D91E2A]"
+                        className="w-full h-11 px-3.5 rounded-xl border border-[#E4E6EB] text-sm text-[#050505] focus:outline-none focus:border-[#1877F2]"
                       />
                       {parsedPreview &&
                         (parsedPreview.type === 'youtube' || parsedPreview.type === 'drive') && (
@@ -424,19 +425,19 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                       ? 'Describe your video reel...'
                       : 'Write a message for your classmates...'
                   }
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-[#D91E2A] resize-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#E4E6EB] text-sm text-[#050505] focus:outline-none focus:border-[#1877F2] focus:ring-2 focus:ring-[#1877F2]/15 transition-all resize-none"
                 />
               </div>
 
               <div>
-                <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 mb-1.5">
-                  <Smile className="w-3.5 h-3.5 text-[#0B7A2C]" />
+                <label className="flex items-center gap-1.5 text-xs font-semibold text-[#050505] mb-1.5">
+                  <Smile className="w-3.5 h-3.5 text-[#F7B928]" />
                   <span>Feeling / Activity (Optional)</span>
                 </label>
                 <select
                   value={feeling}
                   onChange={(e) => setFeeling(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 focus:outline-none focus:border-[#D91E2A]"
+                  className="w-full h-10 px-3 rounded-xl border border-[#E4E6EB] bg-white text-sm text-[#050505] focus:outline-none focus:border-[#1877F2]"
                 >
                   <option value="">None</option>
                   {FEELING_OPTIONS.map((f) => (
@@ -451,7 +452,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  className="px-4 py-2.5 rounded-xl border border-[#E4E6EB] text-sm font-medium text-[#050505] hover:bg-[#F0F2F5]"
                 >
                   Cancel
                 </button>
@@ -459,7 +460,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                   type="submit"
                   whileTap={{ scale: 0.96 }}
                   disabled={submitting}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#D91E2A] text-white text-sm font-semibold hover:bg-[#B91520] disabled:opacity-60 shadow-xs"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#1877F2] text-white text-sm font-semibold hover:bg-[#166FE5] disabled:opacity-60 shadow-xs transition-colors"
                 >
                   {submitting ? (
                     <>

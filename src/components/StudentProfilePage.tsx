@@ -210,19 +210,19 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 10 }}
+      initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
       className="max-w-5xl mx-auto space-y-4 sm:space-y-5"
     >
       {/* Facebook Profile Header Card */}
-      <div className="bg-white sm:rounded-2xl border-y sm:border border-slate-200/90 shadow-xs overflow-hidden">
+      <div className="fb-feed-card overflow-hidden">
         {/* Back Breadcrumb Bar */}
-        <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between">
+        <div className="px-3 sm:px-4 py-2 border-b border-slate-100 flex items-center justify-between">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 px-2.5 min-h-[38px] rounded-lg hover:bg-slate-100 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
             Back to Feed
@@ -231,7 +231,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
         </div>
 
         {/* Cover Photo */}
-        <div className="relative h-44 sm:h-64 bg-gradient-to-r from-[#D91E2A] via-slate-900 to-[#0B7A2C]">
+        <div className="relative h-40 sm:h-64 bg-gradient-to-r from-[#1877F2] via-[#155CC2] to-[#0E3F8A]">
           {profile.coverUrl && (
             <AssetImage
               src={profile.coverUrl}
@@ -242,13 +242,14 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent pointer-events-none" />
 
           {isOwnProfile && (
-            <label className="absolute bottom-3 right-3 px-3.5 py-2 rounded-xl bg-white/95 hover:bg-white text-slate-900 text-xs font-semibold shadow-md cursor-pointer inline-flex items-center gap-1.5 transition-transform active:scale-95">
+            <label className="absolute bottom-3 right-3 px-3 sm:px-3.5 py-2 rounded-xl bg-white/95 hover:bg-white text-slate-900 text-[11px] sm:text-xs font-semibold shadow-md cursor-pointer inline-flex items-center gap-1.5 transition-transform active:scale-95 min-h-[36px]">
               {uploadingPhoto === 'cover' ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
                 <Camera className="w-3.5 h-3.5" />
               )}
-              <span>Edit Cover Photo</span>
+              <span className="sm:hidden">Edit Cover</span>
+              <span className="hidden sm:inline">Edit Cover Photo</span>
               <input
                 type="file"
                 accept="image/*"
@@ -261,18 +262,18 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
         {/* Avatar + Name + Action Row */}
         <div className="px-4 sm:px-8 pb-4">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-14 sm:-mt-16 relative z-10">
-            <div className="flex flex-col sm:flex-row sm:items-end gap-4">
-              <div className="relative w-28 h-28 sm:w-36 sm:h-36 shrink-0">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-12 sm:-mt-16 relative z-10">
+            <div className="flex flex-col sm:flex-row sm:items-end gap-3 sm:gap-4">
+              <div className="relative w-24 h-24 sm:w-36 sm:h-36 shrink-0">
                 <AssetImage
                   src={profile.avatarUrl}
                   alt={profile.fullName}
-                  className="w-28 h-28 sm:w-36 sm:h-36 rounded-full object-cover border-4 border-white bg-white shadow-lg"
+                  className="w-24 h-24 sm:w-36 sm:h-36 rounded-full object-cover border-4 border-white bg-white shadow-lg"
                 />
                 {isOwnProfile && (
                   <label
                     title="Update profile picture"
-                    className="absolute bottom-1 right-1 w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 border-2 border-white text-slate-800 flex items-center justify-center cursor-pointer shadow-sm"
+                    className="absolute bottom-0 right-0 sm:bottom-1 sm:right-1 w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 border-2 border-white text-slate-800 flex items-center justify-center cursor-pointer shadow-sm"
                   >
                     {uploadingPhoto === 'avatar' ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -318,7 +319,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     type="button"
                     whileTap={{ scale: 0.96 }}
                     onClick={() => onOpenCreate('photo')}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#D91E2A] text-white text-xs sm:text-sm font-semibold hover:bg-[#B91520] shadow-xs"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1877F2] text-white text-xs sm:text-sm font-semibold hover:bg-[#166FE5] shadow-xs transition-colors"
                   >
                     <Camera className="w-4 h-4" />
                     Add Post
@@ -327,7 +328,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     type="button"
                     whileTap={{ scale: 0.96 }}
                     onClick={openEditModal}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#F0F2F5] hover:bg-slate-200 text-xs sm:text-sm font-semibold text-slate-800"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#E4E6EB] hover:bg-[#D8DADF] text-xs sm:text-sm font-semibold text-[#050505] transition-colors"
                   >
                     <Pencil className="w-4 h-4" />
                     Edit Profile
@@ -336,7 +337,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     type="button"
                     whileTap={{ scale: 0.96 }}
                     onClick={() => void onSignOut()}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-red-200 text-xs sm:text-sm font-semibold text-[#D91E2A] hover:bg-red-50"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-rose-200 text-xs sm:text-sm font-semibold text-[#E41E3F] hover:bg-rose-50 transition-colors"
                   >
                     <LogOut className="w-4 h-4" />
                     Sign Out
@@ -348,7 +349,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   whileTap={{ scale: 0.96 }}
                   disabled={friendBusy}
                   onClick={() => void runFriendAction(() => onSendFriendRequest(profile.uid))}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#D91E2A] text-white text-sm font-semibold hover:bg-[#B91520] disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#1877F2] text-white text-sm font-semibold hover:bg-[#166FE5] disabled:opacity-50 transition-colors"
                 >
                   <UserPlus className="w-4 h-4" />
                   Add Friend
@@ -359,7 +360,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   whileTap={{ scale: 0.96 }}
                   disabled={friendBusy}
                   onClick={() => void runFriendAction(() => onRemoveFriendship(friendship.id))}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-50 text-[#0B7A2C] hover:bg-red-50 hover:text-[#D91E2A] text-sm font-semibold"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#E7F3FF] text-[#1877F2] hover:bg-rose-50 hover:text-[#E41E3F] text-sm font-semibold transition-colors"
                 >
                   <UserCheck className="w-4 h-4" />
                   Friends
@@ -370,7 +371,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   whileTap={{ scale: 0.96 }}
                   disabled={friendBusy}
                   onClick={() => void runFriendAction(() => onRemoveFriendship(friendship.id))}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 text-sm font-semibold"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#E4E6EB] text-[#050505] hover:bg-[#D8DADF] text-sm font-semibold transition-colors"
                 >
                   <UserMinus className="w-4 h-4" />
                   Cancel Request
@@ -382,7 +383,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     whileTap={{ scale: 0.96 }}
                     disabled={friendBusy}
                     onClick={() => void runFriendAction(() => onAcceptFriendRequest(friendship))}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#D91E2A] text-white text-sm font-semibold hover:bg-[#B91520]"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1877F2] text-white text-sm font-semibold hover:bg-[#166FE5] transition-colors"
                   >
                     <Check className="w-4 h-4" />
                     Confirm Request
@@ -392,7 +393,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     whileTap={{ scale: 0.96 }}
                     disabled={friendBusy}
                     onClick={() => void runFriendAction(() => onRemoveFriendship(friendship.id))}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold hover:bg-slate-200"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#E4E6EB] text-[#050505] text-sm font-semibold hover:bg-[#D8DADF] transition-colors"
                   >
                     Delete
                   </motion.button>
@@ -402,13 +403,13 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           </div>
 
           {error && (
-            <div className="mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-[#D91E2A]">
+            <div className="mt-3 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-[#E41E3F]">
               {error}
             </div>
           )}
 
           {/* Facebook Profile Sub-Navigation */}
-          <div className="mt-5 pt-1 border-t border-slate-200 flex items-center gap-1 overflow-x-auto no-scrollbar">
+          <div className="mt-5 pt-1 border-t border-[#E4E6EB] flex items-center gap-1 overflow-x-auto no-scrollbar">
             {tabs.map((tab) => {
               const active = subTab === tab.id;
               return (
@@ -418,8 +419,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   onClick={() => setSubTab(tab.id)}
                   className={`relative px-4 py-3 text-sm font-semibold whitespace-nowrap transition-colors rounded-lg ${
                     active
-                      ? 'text-[#D91E2A]'
-                      : 'text-slate-600 hover:bg-[#F0F2F5] hover:text-slate-900'
+                      ? 'text-[#1877F2]'
+                      : 'text-[#65676B] hover:bg-[#F0F2F5] hover:text-[#050505]'
                   }`}
                 >
                   {tab.label}
@@ -427,7 +428,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     <motion.span
                       layoutId="profile-subtab-underline"
                       transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                      className="absolute bottom-0 left-2 right-2 h-[3px] rounded-full bg-[#D91E2A]"
+                      className="absolute bottom-0 left-2 right-2 h-[3px] rounded-full bg-[#1877F2]"
                     />
                   )}
                 </button>
@@ -441,7 +442,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
         {/* Left Intro & Photos Column */}
         <aside className="lg:col-span-5 space-y-4">
-          <div className="bg-white sm:rounded-2xl border-y sm:border border-slate-200/90 p-5 space-y-3.5 shadow-xs">
+          <div className="fb-feed-card p-4 sm:p-5 space-y-3.5">
             <h2 className="font-display text-lg font-bold text-slate-900">Intro</h2>
             {profile.bio ? (
               <p className="text-sm text-slate-700 leading-relaxed text-center py-1">
@@ -486,29 +487,34 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           </div>
 
           {photoPosts.length > 0 && (
-            <div className="bg-white sm:rounded-2xl border-y sm:border border-slate-200/90 p-5 space-y-3 shadow-xs">
+            <div className="fb-feed-card p-4 sm:p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-lg font-bold text-slate-900">Photos</h2>
                 <button
                   type="button"
                   onClick={() => setSubTab('photos')}
-                  className="text-xs font-semibold text-[#D91E2A] hover:underline"
+                  className="text-xs font-semibold text-[#1877F2] hover:underline"
                 >
                   See All Photos
                 </button>
               </div>
               <div className="grid grid-cols-3 gap-1.5 rounded-xl overflow-hidden">
                 {photoPosts.slice(0, 6).map((p) => (
-                  <div key={p.id} className="aspect-square overflow-hidden bg-slate-100">
-                    <MediaRenderer
-                      kind="photo"
-                      mediaAssetId={p.mediaAssetId}
-                      alt={p.caption || 'Photo'}
-                      compact
-                      onImageClick={(src) =>
-                        onLightboxImage(src, `${profile.fullName} · ${profile.schoolId}`)
-                      }
-                    />
+                  <div
+                    key={p.id}
+                    className="aspect-square overflow-hidden bg-slate-100 rounded-lg group/tile"
+                  >
+                    <div className="w-full h-full group-hover/tile:scale-[1.04] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]">
+                      <MediaRenderer
+                        kind="photo"
+                        mediaAssetId={p.mediaAssetId}
+                        alt={p.caption || 'Photo'}
+                        compact
+                        onImageClick={(src) =>
+                          onLightboxImage(src, `${profile.fullName} · ${profile.schoolId}`)
+                        }
+                      />
+                    </div>
                   </div>
                 ))}
               </div>
@@ -516,11 +522,11 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           )}
 
           {isOwnProfile && acceptedFriends.length > 0 && (
-            <div className="bg-white sm:rounded-2xl border-y sm:border border-slate-200/90 p-5 space-y-3 shadow-xs">
+            <div className="fb-feed-card p-4 sm:p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <div>
-                  <h2 className="font-display text-lg font-bold text-slate-900">Friends</h2>
-                  <p className="text-xs text-slate-500 font-mono-tabular">
+                  <h2 className="font-display text-lg font-bold text-[#050505]">Friends</h2>
+                  <p className="text-xs text-[#65676B] font-mono-tabular">
                     {acceptedFriends.length}{' '}
                     {acceptedFriends.length === 1 ? 'friend' : 'friends'}
                   </p>
@@ -528,7 +534,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                 <button
                   type="button"
                   onClick={() => setSubTab('friends')}
-                  className="text-xs font-semibold text-[#D91E2A] hover:underline"
+                  className="text-xs font-semibold text-[#1877F2] hover:underline"
                 >
                   See All Friends
                 </button>
@@ -585,10 +591,11 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {studentPosts.map((post) => (
+                  {studentPosts.map((post, idx) => (
                     <PostCard
                       key={post.id}
                       post={post}
+                      index={idx}
                       currentUid={currentUid}
                       userReaction={userReactions[post.id]}
                       isSaved={savedPostIds.has(post.id)}
@@ -608,7 +615,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           )}
 
           {subTab === 'photos' && (
-            <div className="bg-white sm:rounded-2xl border-y sm:border border-slate-200/90 p-5 space-y-4">
+            <div className="fb-card p-5 space-y-4">
               <h2 className="font-display text-lg font-bold text-slate-900">
                 Photos ({photoPosts.length})
               </h2>
@@ -617,16 +624,21 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   {photoPosts.map((p) => (
-                    <div key={p.id} className="rounded-xl overflow-hidden border border-slate-200">
-                      <MediaRenderer
-                        kind="photo"
-                        mediaAssetId={p.mediaAssetId}
-                        alt={p.caption || 'Photo'}
-                        compact
-                        onImageClick={(src) =>
-                          onLightboxImage(src, `${profile.fullName} · ${profile.schoolId}`)
-                        }
-                      />
+                    <div
+                      key={p.id}
+                      className="rounded-xl overflow-hidden border border-slate-200 group/tile"
+                    >
+                      <div className="w-full h-full group-hover/tile:scale-[1.04] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]">
+                        <MediaRenderer
+                          kind="photo"
+                          mediaAssetId={p.mediaAssetId}
+                          alt={p.caption || 'Photo'}
+                          compact
+                          onImageClick={(src) =>
+                            onLightboxImage(src, `${profile.fullName} · ${profile.schoolId}`)
+                          }
+                        />
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -709,32 +721,34 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4"
+            transition={{ duration: 0.16 }}
+            className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4"
             onClick={() => setEditOpen(false)}
           >
             <motion.div
-              initial={{ y: 24, opacity: 0, scale: 0.97 }}
+              initial={{ y: 32, opacity: 0, scale: 0.97 }}
               animate={{ y: 0, opacity: 1, scale: 1 }}
-              exit={{ y: 20, opacity: 0, scale: 0.97 }}
-              transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+              exit={{ y: 24, opacity: 0, scale: 0.97 }}
+              transition={{ type: 'spring', stiffness: 380, damping: 32 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-2xl border border-slate-200 shadow-xl overflow-hidden"
+              className="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-2xl border border-slate-200/90 shadow-2xl overflow-hidden max-h-[90dvh] flex flex-col"
             >
-              <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+              <div className="w-10 h-1 rounded-full bg-slate-300 mx-auto mt-2.5 sm:hidden shrink-0" />
+              <div className="px-5 py-3.5 sm:py-4 border-b border-slate-200/80 flex items-center justify-between shrink-0">
                 <h2 className="font-display text-lg font-bold text-slate-900">Edit Profile</h2>
                 <button
                   type="button"
                   onClick={() => setEditOpen(false)}
                   aria-label="Close edit profile"
-                  className="w-9 h-9 rounded-full hover:bg-slate-100 text-slate-500 flex items-center justify-center"
+                  className="w-9 h-9 rounded-full hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors flex items-center justify-center"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-              <form onSubmit={handleSaveProfile} className="p-5 space-y-4">
+              <form onSubmit={handleSaveProfile} className="p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:pb-5 space-y-4 overflow-y-auto">
                 {error && (
-                  <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-[#D91E2A]">
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-[#E41E3F]">
                     {error}
                   </div>
                 )}
@@ -751,7 +765,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                       maxLength={SCHEMA_LIMITS.fullNameMax}
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
-                      className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm"
+                      className="w-full h-10 px-3 rounded-xl border border-[#E4E6EB] text-sm focus:outline-none focus:border-[#1877F2]"
                     />
                   </div>
                   <div>
@@ -765,7 +779,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                       maxLength={SCHEMA_LIMITS.schoolIdMax}
                       value={schoolId}
                       onChange={(e) => setSchoolId(e.target.value)}
-                      className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm font-mono-tabular"
+                      className="w-full h-10 px-3 rounded-xl border border-[#E4E6EB] text-sm font-mono-tabular focus:outline-none focus:border-[#1877F2]"
                     />
                   </div>
                   <div>
@@ -777,7 +791,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                       required
                       value={gradeClass}
                       onChange={(e) => setGradeClass(e.target.value)}
-                      className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm"
+                      className="w-full h-10 px-3 rounded-xl border border-[#E4E6EB] text-sm focus:outline-none focus:border-[#1877F2]"
                     />
                   </div>
                   <div>
@@ -788,7 +802,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                       type="text"
                       value={section}
                       onChange={(e) => setSection(e.target.value)}
-                      className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm"
+                      className="w-full h-10 px-3 rounded-xl border border-[#E4E6EB] text-sm focus:outline-none focus:border-[#1877F2]"
                     />
                   </div>
                 </div>
@@ -800,7 +814,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     maxLength={SCHEMA_LIMITS.bioMax}
                     value={bio}
                     onChange={(e) => setBio(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm resize-none"
+                    className="w-full px-3 py-2 rounded-xl border border-[#E4E6EB] text-sm resize-none focus:outline-none focus:border-[#1877F2]"
                   />
                 </div>
 
@@ -808,14 +822,14 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   <button
                     type="button"
                     onClick={() => setEditOpen(false)}
-                    className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-700"
+                    className="px-4 py-2 rounded-xl border border-[#E4E6EB] text-sm font-medium text-[#050505] hover:bg-[#F0F2F5]"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={saving}
-                    className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[#D91E2A] text-white text-sm font-semibold hover:bg-[#B91520] disabled:opacity-60"
+                    className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[#1877F2] text-white text-sm font-semibold hover:bg-[#166FE5] disabled:opacity-60 transition-colors"
                   >
                     {saving && <Loader2 className="w-4 h-4 animate-spin" />}
                     Save Changes

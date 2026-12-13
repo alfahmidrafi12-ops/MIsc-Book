@@ -4,7 +4,7 @@ export type ActiveTab = 'feed' | 'reels' | 'friends' | 'saved' | 'profile';
 export type ReactionType = 'like' | 'love' | 'haha' | 'wow' | 'clap';
 export type AnnouncementPriority = 'info' | 'event' | 'urgent';
 
-export const CAMPUS_LOGO_PATH = '/assets/aistudio/Red_Green_Graduation_Sprout_Icon_131106a8.png';
+export const CAMPUS_LOGO_PATH = '/favicon.svg';
 
 export const SHOWCASE_IMAGES = {
   robotics: '/src/assets/images/campus_robotics_showcase_1797162252756.jpg',
@@ -18,11 +18,11 @@ export const REACTION_OPTIONS: {
   emoji: string;
   colorClass: string;
 }[] = [
-  { id: 'like', label: 'Like', emoji: '👍', colorClass: 'text-[#D91E2A]' },
-  { id: 'love', label: 'Love', emoji: '❤️', colorClass: 'text-[#D91E2A]' },
+  { id: 'like', label: 'Like', emoji: '👍', colorClass: 'text-[#1877F2]' },
+  { id: 'love', label: 'Love', emoji: '❤️', colorClass: 'text-[#E41E3F]' },
   { id: 'haha', label: 'Haha', emoji: '😂', colorClass: 'text-amber-600' },
   { id: 'wow', label: 'Wow', emoji: '😮', colorClass: 'text-amber-600' },
-  { id: 'clap', label: 'Proud', emoji: '👏', colorClass: 'text-[#0B7A2C]' },
+  { id: 'clap', label: 'Proud', emoji: '👏', colorClass: 'text-[#31A24C]' },
 ];
 
 export const FEELING_OPTIONS: string[] = [

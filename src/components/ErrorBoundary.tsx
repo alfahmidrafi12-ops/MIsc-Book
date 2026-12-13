@@ -41,21 +41,21 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     if (this.state.hasError) {
       return (
         <div className="min-h-screen campus-grid-surface flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
-            <div className="w-11 h-11 rounded-xl bg-red-50 text-[#D91E2A] flex items-center justify-center mb-4">
+          <div className="max-w-md w-full bg-white border border-[#E4E6EB] rounded-2xl p-6 shadow-sm">
+            <div className="w-11 h-11 rounded-xl bg-rose-50 text-[#E41E3F] flex items-center justify-center mb-4">
               <ShieldAlert className="w-5 h-5" />
             </div>
-            <h1 className="font-display text-xl font-bold text-slate-900 mb-2">
+            <h1 className="font-display text-xl font-bold text-[#050505] mb-2">
               Something interrupted the campus feed
             </h1>
-            <p className="text-sm text-slate-600 leading-relaxed mb-5 break-words">
+            <p className="text-sm text-[#65676B] leading-relaxed mb-5 break-words">
               {this.state.message}
             </p>
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={this.handleReset}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#D91E2A] text-white text-sm font-semibold hover:bg-[#B91520] transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1877F2] text-white text-sm font-semibold hover:bg-[#166FE5] transition-colors whitespace-nowrap"
               >
                 <RefreshCw className="w-4 h-4" />
                 Try Again
@@ -63,7 +63,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               <button
                 type="button"
                 onClick={() => window.location.reload()}
-                className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-sm font-medium hover:bg-slate-50 transition-colors whitespace-nowrap"
+                className="px-4 py-2.5 rounded-xl border border-[#E4E6EB] text-[#050505] text-sm font-medium hover:bg-[#F0F2F5] transition-colors whitespace-nowrap"
               >
                 Reload Page
               </button>

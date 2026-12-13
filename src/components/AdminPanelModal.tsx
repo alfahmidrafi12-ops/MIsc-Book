@@ -440,9 +440,9 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       if (postKindFilter !== 'all' && p.kind !== postKindFilter) return false;
       if (!q) return true;
       return (
-        p.authorName.toLowerCase().includes(q) ||
-        p.authorSchoolId.toLowerCase().includes(q) ||
-        p.caption.toLowerCase().includes(q)
+        (p.authorName || '').toLowerCase().includes(q) ||
+        (p.authorSchoolId || '').toLowerCase().includes(q) ||
+        (p.caption || '').toLowerCase().includes(q)
       );
     });
   }, [posts, postQuery, postKindFilter]);
@@ -452,9 +452,9 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     if (!q) return students;
     return students.filter(
       (s) =>
-        s.fullName.toLowerCase().includes(q) ||
-        s.schoolId.toLowerCase().includes(q) ||
-        s.gradeClass.toLowerCase().includes(q)
+        (s.fullName || '').toLowerCase().includes(q) ||
+        (s.schoolId || '').toLowerCase().includes(q) ||
+        (s.gradeClass || '').toLowerCase().includes(q)
     );
   }, [students, studentQuery]);
 
@@ -476,7 +476,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           type="button"
           disabled={engagementBusy}
           onClick={() => void handleApplyEngagementAdmin(p.id, 25, 0)}
-          className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-[#D91E2A] text-xs font-semibold text-slate-800"
+          className="px-2.5 py-1.5 rounded-lg bg-white border border-[#E4E6EB] hover:border-[#1877F2] hover:text-[#1877F2] text-xs font-semibold text-[#050505] transition-colors"
         >
           +25 Likes
         </button>
@@ -484,7 +484,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           type="button"
           disabled={engagementBusy}
           onClick={() => void handleApplyEngagementAdmin(p.id, 100, 0)}
-          className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-[#D91E2A] text-xs font-semibold text-slate-800"
+          className="px-2.5 py-1.5 rounded-lg bg-white border border-[#E4E6EB] hover:border-[#1877F2] hover:text-[#1877F2] text-xs font-semibold text-[#050505] transition-colors"
         >
           +100 Likes
         </button>
@@ -492,7 +492,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           type="button"
           disabled={engagementBusy}
           onClick={() => void handleApplyEngagementAdmin(p.id, 0, 500)}
-          className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-[#0B7A2C] text-xs font-semibold text-slate-800"
+          className="px-2.5 py-1.5 rounded-lg bg-white border border-[#E4E6EB] hover:border-[#31A24C] hover:text-[#31A24C] text-xs font-semibold text-[#050505] transition-colors"
         >
           +500 Views
         </button>
@@ -500,14 +500,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           type="button"
           disabled={engagementBusy}
           onClick={() => void handleApplyEngagementAdmin(p.id, 0, 2000)}
-          className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-[#0B7A2C] text-xs font-semibold text-slate-800"
+          className="px-2.5 py-1.5 rounded-lg bg-white border border-[#E4E6EB] hover:border-[#31A24C] hover:text-[#31A24C] text-xs font-semibold text-[#050505] transition-colors"
         >
           +2K Views
         </button>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <label className="text-[11px] font-semibold text-slate-600">
+        <label className="text-[11px] font-semibold text-[#65676B]">
           Likes:
           <input
             type="number"
@@ -515,10 +515,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             max={100000}
             value={addLikesInput}
             onChange={(e) => setAddLikesInput(e.target.value)}
-            className="ml-1.5 w-20 h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs font-mono-tabular"
+            className="ml-1.5 w-20 h-8 px-2 rounded-lg border border-[#E4E6EB] bg-white text-xs font-mono-tabular focus:outline-none focus:border-[#1877F2]"
           />
         </label>
-        <label className="text-[11px] font-semibold text-slate-600">
+        <label className="text-[11px] font-semibold text-[#65676B]">
           Views:
           <input
             type="number"
@@ -526,7 +526,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             max={1000000}
             value={addViewsInput}
             onChange={(e) => setAddViewsInput(e.target.value)}
-            className="ml-1.5 w-24 h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs font-mono-tabular"
+            className="ml-1.5 w-24 h-8 px-2 rounded-lg border border-[#E4E6EB] bg-white text-xs font-mono-tabular focus:outline-none focus:border-[#1877F2]"
           />
         </label>
         <button
@@ -539,7 +539,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               Number(addViewsInput) || 0
             )
           }
-          className="h-8 px-3.5 rounded-lg bg-[#D91E2A] text-white text-xs font-semibold hover:bg-[#B91520] disabled:opacity-50 inline-flex items-center gap-1"
+          className="h-8 px-3.5 rounded-lg bg-[#1877F2] text-white text-xs font-semibold hover:bg-[#166FE5] disabled:opacity-50 inline-flex items-center gap-1 transition-colors"
         >
           {engagementBusy && <Loader2 className="w-3 h-3 animate-spin" />}
           Apply
@@ -570,14 +570,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             >
               <div className="px-6 py-5 border-b border-slate-200 flex items-center justify-between gap-3 bg-slate-50/70">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0">
-                    <Shield className="w-5 h-5 text-[#D91E2A]" />
+                  <div className="w-10 h-10 rounded-xl bg-[#E7F3FF] text-[#1877F2] flex items-center justify-center shrink-0">
+                    <Shield className="w-5 h-5" />
                   </div>
                   <div>
-                    <h2 className="font-display text-lg font-bold text-slate-900">
+                    <h2 className="font-display text-lg font-bold text-[#050505]">
                       Campus Admin Console
                     </h2>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-[#65676B]">
                       <span className="font-mono-tabular">Alt + Shift + A</span> ·{' '}
                       <span className="font-mono-tabular">Ctrl + Alt + A</span> · Tap Logo 3x
                     </p>
@@ -587,7 +587,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   type="button"
                   onClick={onClose}
                   aria-label="Close admin unlock"
-                  className="w-9 h-9 rounded-xl text-slate-500 hover:bg-slate-200/70 flex items-center justify-center"
+                  className="w-9 h-9 rounded-xl text-[#65676B] hover:bg-[#E4E6EB]/70 flex items-center justify-center"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -595,20 +595,20 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
               <div className="p-6">
                 {statusLoading ? (
-                  <div className="py-8 flex items-center justify-center gap-2 text-sm text-slate-500">
-                    <Loader2 className="w-4 h-4 animate-spin text-[#D91E2A]" />
+                  <div className="py-8 flex items-center justify-center gap-2 text-sm text-[#65676B]">
+                    <Loader2 className="w-4 h-4 animate-spin text-[#1877F2]" />
                     Checking security configuration...
                   </div>
                 ) : (
                   <form onSubmit={handleUnlockOrBootstrap} className="space-y-4">
-                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 leading-relaxed">
+                    <div className="p-3.5 rounded-xl bg-[#F0F2F5]/80 border border-[#E4E6EB] text-xs text-[#65676B] leading-relaxed">
                       {statusMode === 'needs_setup'
                         ? 'First-time setup: enter your desired admin passcode below to save it securely on the server and unlock the console.'
                         : 'Enter your campus admin passcode to unlock moderation, boosting, likes/views controls, announcements, and storage tools.'}
                     </div>
 
                     {authError && (
-                      <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-[#D91E2A]">
+                      <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-[#E41E3F]">
                         {authError}
                       </div>
                     )}
@@ -616,14 +616,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                     <div>
                       <label
                         htmlFor="admin-passcode-input"
-                        className="block text-xs font-semibold text-slate-700 mb-1.5"
+                        className="block text-xs font-semibold text-[#050505] mb-1.5"
                       >
                         {statusMode === 'needs_setup'
                           ? 'Set Admin Passcode'
                           : 'Admin Passcode'}
                       </label>
                       <div className="relative">
-                        <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                        <KeyRound className="w-4 h-4 text-[#65676B] absolute left-3.5 top-1/2 -translate-y-1/2" />
                         <input
                           id="admin-passcode-input"
                           type="password"
@@ -633,7 +633,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                           value={passcode}
                           onChange={(e) => setPasscode(e.target.value)}
                           placeholder="Enter passcode..."
-                          className="w-full h-11 pl-10 pr-4 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-[#D91E2A]"
+                          className="w-full h-11 pl-10 pr-4 rounded-xl border border-[#E4E6EB] text-sm text-[#050505] focus:outline-none focus:border-[#1877F2]"
                         />
                       </div>
                     </div>
@@ -642,7 +642,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       <button
                         type="button"
                         onClick={onClose}
-                        className="px-4 py-2.5 rounded-xl border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                        className="px-4 py-2.5 rounded-xl border border-[#E4E6EB] text-sm font-medium text-[#050505] hover:bg-[#F0F2F5]"
                       >
                         Cancel
                       </button>
@@ -650,12 +650,12 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         type="submit"
                         whileTap={{ scale: 0.96 }}
                         disabled={unlocking}
-                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold disabled:opacity-60"
+                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#1877F2] hover:bg-[#166FE5] text-white text-sm font-semibold disabled:opacity-60 transition-colors"
                       >
                         {unlocking ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
                         ) : (
-                          <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                          <ShieldCheck className="w-4 h-4 text-white" />
                         )}
                         {statusMode === 'needs_setup' ? 'Save & Unlock' : 'Unlock Console'}
                       </motion.button>
@@ -671,26 +671,26 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               exit={{ y: 16, opacity: 0, scale: 0.97 }}
               transition={{ type: 'spring', stiffness: 340, damping: 28 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-6xl h-[88vh] bg-[#F8FAFC] border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+              className="w-full max-w-6xl h-[88vh] bg-[#F0F2F5] border border-[#E4E6EB] rounded-2xl shadow-2xl overflow-hidden flex flex-col"
             >
               {/* Admin Top Header */}
-              <header className="px-5 py-3.5 bg-white border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+              <header className="px-5 py-3.5 bg-white border-b border-[#E4E6EB] flex items-center justify-between gap-3 shrink-0">
                 <div className="flex items-center gap-3 min-w-0">
                   <img
                     src={CAMPUS_LOGO_PATH}
                     alt="MISC Students Book"
-                    className="w-9 h-9 rounded-xl border border-slate-200 object-cover shrink-0"
+                    className="w-9 h-9 rounded-xl border border-[#E4E6EB] object-cover shrink-0"
                   />
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <h2 className="font-display text-base sm:text-lg font-bold text-slate-900 truncate">
+                      <h2 className="font-display text-base sm:text-lg font-bold text-[#050505] truncate">
                         MISC Admin Console
                       </h2>
-                      <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-[#0B7A2C] text-[11px] font-semibold border border-emerald-200 whitespace-nowrap">
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-[#31A24C] text-[11px] font-semibold border border-emerald-200 whitespace-nowrap">
                         Unlocked
                       </span>
                     </div>
-                    <p className="text-xs text-slate-500 truncate">
+                    <p className="text-xs text-[#65676B] truncate">
                       Signed in as {currentStudent.fullName} ({user.email})
                     </p>
                   </div>
@@ -727,7 +727,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               )}
 
               {actionError && (
-                <div className="mx-5 mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-[#D91E2A] flex items-center justify-between gap-2 shrink-0">
+                <div className="mx-5 mt-3 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-[#E41E3F] flex items-center justify-between gap-2 shrink-0">
                   <span>{actionError}</span>
                   <button
                     type="button"
@@ -741,7 +741,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
               {/* Body: Left Rail + Main Workspace */}
               <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
-                <aside className="md:w-56 bg-white border-b md:border-b-0 md:border-r border-slate-200 p-2 md:p-3 flex md:flex-col gap-1 overflow-x-auto no-scrollbar shrink-0">
+                <aside className="md:w-56 bg-white border-b md:border-b-0 md:border-r border-[#E4E6EB] p-2 md:p-3 flex md:flex-col gap-1 overflow-x-auto no-scrollbar shrink-0">
                   {navTabs.map((tab) => {
                     const active = section === tab.id;
                     return (
@@ -751,15 +751,15 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         onClick={() => setSection(tab.id)}
                         className={`relative px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2.5 whitespace-nowrap transition-colors ${
                           active
-                            ? 'text-white'
-                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                            ? 'text-[#1877F2]'
+                            : 'text-[#65676B] hover:bg-[#F0F2F5] hover:text-[#050505]'
                         }`}
                       >
                         {active && (
                           <motion.span
                             layoutId="admin-nav-pill"
                             transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                            className="absolute inset-0 rounded-xl bg-slate-900"
+                            className="absolute inset-0 rounded-xl bg-[#E7F3FF]"
                           />
                         )}
                         <span className="relative z-10 inline-flex items-center gap-2.5">
@@ -788,25 +788,25 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                               label: 'Total Students',
                               value: students.length,
                               sub: `${gradeDistribution.length} grade groups`,
-                              icon: <Users className="w-4 h-4 text-[#0B7A2C]" />,
+                              icon: <Users className="w-4 h-4 text-[#1877F2]" />,
                             },
                             {
                               label: 'Posts & Photos',
                               value: posts.filter((p) => p.kind !== 'reel').length,
                               sub: `${boostedCount} boosted to top`,
-                              icon: <FileText className="w-4 h-4 text-[#D91E2A]" />,
+                              icon: <FileText className="w-4 h-4 text-[#1877F2]" />,
                             },
                             {
                               label: 'Video Reels',
                               value: posts.filter((p) => p.kind === 'reel').length,
                               sub: `${(totalVideoBytes / (1024 * 1024)).toFixed(1)} MB stored`,
-                              icon: <Clapperboard className="w-4 h-4 text-[#D91E2A]" />,
+                              icon: <Clapperboard className="w-4 h-4 text-[#31A24C]" />,
                             },
                             {
                               label: 'Views & Reach',
                               value: totalViewsCount,
                               sub: `${totalEngagements} total engagements`,
-                              icon: <Activity className="w-4 h-4 text-[#0B7A2C]" />,
+                              icon: <Activity className="w-4 h-4 text-[#1877F2]" />,
                             },
                           ].map((kpi) => (
                             <div
@@ -855,7 +855,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                           initial={{ width: 0 }}
                                           animate={{ width: `${pct}%` }}
                                           transition={{ duration: 0.45, ease: 'easeOut' }}
-                                          className="h-full rounded-full bg-gradient-to-r from-[#D91E2A] to-[#0B7A2C]"
+                                          className="h-full rounded-full bg-gradient-to-r from-[#1877F2] to-[#4599FF]"
                                         />
                                       </div>
                                     </div>
@@ -865,15 +865,15 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                             )}
                           </div>
 
-                          <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3">
+                          <div className="bg-white border border-[#E4E6EB] rounded-2xl p-5 space-y-3">
                             <div className="flex items-center justify-between gap-2">
-                              <h3 className="font-display text-base font-bold text-slate-900">
+                              <h3 className="font-display text-base font-bold text-[#050505]">
                                 Latest Campus Posts
                               </h3>
                               <button
                                 type="button"
                                 onClick={() => setSection('posts')}
-                                className="text-xs font-semibold text-[#D91E2A] hover:underline whitespace-nowrap"
+                                className="text-xs font-semibold text-[#1877F2] hover:underline whitespace-nowrap"
                               >
                                 Manage Boost &amp; Likes
                               </button>
@@ -886,9 +886,9 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                 >
                                   <div className="min-w-0 flex-1">
                                     <div className="flex items-center gap-1.5">
-                                      <p className="text-xs font-semibold text-slate-900 truncate">
+                                      <p className="text-xs font-semibold text-[#050505] truncate">
                                         {p.authorName}{' '}
-                                        <span className="font-normal text-slate-500">
+                                        <span className="font-normal text-[#65676B]">
                                           ({p.kind})
                                         </span>
                                       </p>
@@ -899,9 +899,9 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                         </span>
                                       )}
                                     </div>
-                                    <p className="text-xs text-slate-600 truncate">
+                                    <p className="text-xs text-[#65676B] truncate">
                                       {p.caption || 'Media upload'} ·{' '}
-                                      <span className="font-mono-tabular text-slate-400">
+                                      <span className="font-mono-tabular text-[#65676B]">
                                         {p.likesCount} likes · {p.viewsCount || 0} views
                                       </span>
                                     </p>
@@ -914,7 +914,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                       className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors disabled:opacity-40 ${
                                         p.isBoosted
                                           ? 'bg-amber-100 text-amber-900 hover:bg-amber-200'
-                                          : 'bg-emerald-50 text-[#0B7A2C] hover:bg-emerald-100'
+                                          : 'bg-[#E7F3FF] text-[#1877F2] hover:bg-[#1877F2] hover:text-white'
                                       }`}
                                     >
                                       <Rocket className="w-3 h-3" />
@@ -927,7 +927,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                         setSection('posts');
                                         setEngagementPostId(p.id);
                                       }}
-                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-semibold disabled:opacity-40"
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F0F2F5] hover:bg-[#E4E6EB] text-[#050505] text-[11px] font-semibold disabled:opacity-40"
                                     >
                                       <Plus className="w-3 h-3" />
                                       Likes/Views
@@ -950,15 +950,15 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         transition={{ duration: 0.2 }}
                         className="space-y-4"
                       >
-                        <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="bg-white border border-[#E4E6EB] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                           <div className="relative flex-1">
-                            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                            <Search className="w-4 h-4 text-[#65676B] absolute left-3 top-1/2 -translate-y-1/2" />
                             <input
                               type="search"
                               value={postQuery}
                               onChange={(e) => setPostQuery(e.target.value)}
                               placeholder="Filter posts by author, School ID, or caption..."
-                              className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#D91E2A]"
+                              className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#E4E6EB] text-sm focus:outline-none focus:border-[#1877F2]"
                             />
                           </div>
                           <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 shrink-0">
@@ -1023,16 +1023,16 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                     {p.caption || 'No caption'}
                                   </p>
 
-                                  <div className="flex items-center gap-3 text-xs font-mono-tabular text-slate-600">
-                                    <span className="inline-flex items-center gap-1 text-[#D91E2A] font-semibold">
+                                  <div className="flex items-center gap-3 text-xs font-mono-tabular text-[#65676B]">
+                                    <span className="inline-flex items-center gap-1 text-[#1877F2] font-semibold">
                                       <Heart className="w-3.5 h-3.5" />
                                       {p.likesCount}
                                     </span>
-                                    <span className="inline-flex items-center gap-1 text-slate-800 font-semibold">
+                                    <span className="inline-flex items-center gap-1 text-[#050505] font-semibold">
                                       <Eye className="w-3.5 h-3.5" />
                                       {p.viewsCount || 0}
                                     </span>
-                                    <span className="text-slate-400">
+                                    <span className="text-[#65676B]">
                                       {p.commentsCount}C · {p.sharesCount}S
                                     </span>
                                   </div>
@@ -1045,7 +1045,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                       className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-semibold transition-colors disabled:opacity-40 ${
                                         p.isBoosted
                                           ? 'bg-amber-100 text-amber-900 hover:bg-amber-200'
-                                          : 'bg-emerald-50 text-[#0B7A2C] hover:bg-emerald-100'
+                                          : 'bg-[#E7F3FF] text-[#1877F2] hover:bg-[#1877F2] hover:text-white'
                                       }`}
                                     >
                                       {boostingPostId === p.id ? (
@@ -1064,8 +1064,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                       }
                                       className={`inline-flex items-center gap-1 px-3 py-2 rounded-lg text-xs font-semibold transition-colors disabled:opacity-40 ${
                                         isEditingStats
-                                          ? 'bg-slate-900 text-white'
-                                          : 'bg-slate-100 text-slate-800 hover:bg-slate-200'
+                                          ? 'bg-[#1877F2] text-white'
+                                          : 'bg-[#F0F2F5] text-[#050505] hover:bg-[#E4E6EB]'
                                       }`}
                                     >
                                       <Plus className="w-3.5 h-3.5" />
@@ -1076,7 +1076,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                       type="button"
                                       disabled={!isFirestoreAdmin || deletingPostId === p.id}
                                       onClick={() => void handleDeletePostAdmin(p)}
-                                      className="inline-flex items-center gap-1 px-3 py-2 rounded-lg text-xs text-[#D91E2A] hover:bg-red-50 font-semibold disabled:opacity-40 ml-auto"
+                                      className="inline-flex items-center gap-1 px-3 py-2 rounded-lg text-xs text-[#E41E3F] hover:bg-rose-50 font-semibold disabled:opacity-40 ml-auto"
                                     >
                                       {deletingPostId === p.id ? (
                                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1148,17 +1148,17 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                             {formatRelativeTime(p.createdAt)}
                                           </p>
                                         </td>
-                                        <td className="py-3 px-4 whitespace-nowrap font-mono-tabular text-slate-600">
+                                        <td className="py-3 px-4 whitespace-nowrap font-mono-tabular text-[#65676B]">
                                           <div className="flex items-center gap-2.5">
-                                            <span className="inline-flex items-center gap-1 text-[#D91E2A] font-semibold">
+                                            <span className="inline-flex items-center gap-1 text-[#1877F2] font-semibold">
                                               <Heart className="w-3 h-3" />
                                               {p.likesCount}
                                             </span>
-                                            <span className="inline-flex items-center gap-1 text-slate-700 font-semibold">
+                                            <span className="inline-flex items-center gap-1 text-[#050505] font-semibold">
                                               <Eye className="w-3 h-3" />
                                               {p.viewsCount || 0}
                                             </span>
-                                            <span className="text-slate-400">
+                                            <span className="text-[#65676B]">
                                               {p.commentsCount}C · {p.sharesCount}S
                                             </span>
                                           </div>
@@ -1171,7 +1171,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                             className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-semibold transition-colors disabled:opacity-40 ${
                                               p.isBoosted
                                                 ? 'bg-amber-100 text-amber-900 hover:bg-amber-200'
-                                                : 'bg-emerald-50 text-[#0B7A2C] hover:bg-emerald-100'
+                                                : 'bg-[#E7F3FF] text-[#1877F2] hover:bg-[#1877F2] hover:text-white'
                                             }`}
                                           >
                                             {boostingPostId === p.id ? (
@@ -1190,8 +1190,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                             }
                                             className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-semibold transition-colors disabled:opacity-40 ${
                                               isEditingStats
-                                                ? 'bg-slate-900 text-white'
-                                                : 'bg-slate-100 text-slate-800 hover:bg-slate-200'
+                                                ? 'bg-[#1877F2] text-white'
+                                                : 'bg-[#F0F2F5] text-[#050505] hover:bg-[#E4E6EB]'
                                             }`}
                                           >
                                             <Plus className="w-3.5 h-3.5" />
@@ -1202,7 +1202,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                             type="button"
                                             disabled={!isFirestoreAdmin || deletingPostId === p.id}
                                             onClick={() => void handleDeletePostAdmin(p)}
-                                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[#D91E2A] hover:bg-red-50 font-semibold disabled:opacity-40"
+                                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[#E41E3F] hover:bg-rose-50 font-semibold disabled:opacity-40"
                                           >
                                             {deletingPostId === p.id ? (
                                               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1250,19 +1250,19 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                               value={studentQuery}
                               onChange={(e) => setStudentQuery(e.target.value)}
                               placeholder="Search students by name, School ID, or class..."
-                              className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#D91E2A]"
+                              className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#E4E6EB] text-sm focus:outline-none focus:border-[#1877F2]"
                             />
                           </div>
-                          <span className="text-xs font-mono-tabular text-slate-500 shrink-0">
+                          <span className="text-xs font-mono-tabular text-[#65676B] shrink-0">
                             {filteredStudents.length} students
                           </span>
                         </div>
 
-                        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+                        <div className="bg-white border border-[#E4E6EB] rounded-2xl overflow-hidden">
                           <div className="overflow-x-auto">
                             <table className="w-full text-left border-collapse">
                               <thead>
-                                <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                                <tr className="border-b border-[#E4E6EB] bg-[#F0F2F5]/70 text-[11px] font-semibold uppercase tracking-wider text-[#65676B]">
                                   <th className="py-3 px-4">Student</th>
                                   <th className="py-3 px-4">School ID</th>
                                   <th className="py-3 px-4">Class</th>
@@ -1278,34 +1278,34 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                   const isPromoting = promotingUid === s.uid;
                                   return (
                                     <React.Fragment key={s.uid}>
-                                      <tr className="hover:bg-slate-50/70">
+                                      <tr className="hover:bg-[#F0F2F5]/50">
                                         <td className="py-3 px-4 whitespace-nowrap">
                                           <div className="flex items-center gap-2.5">
                                             <AssetImage
                                               src={s.avatarUrl}
                                               alt={s.fullName}
-                                              className="w-8 h-8 rounded-full object-cover border border-slate-200"
+                                              className="w-8 h-8 rounded-full object-cover border border-[#E4E6EB]"
                                             />
                                             <div>
-                                              <p className="font-semibold text-slate-900">
+                                              <p className="font-semibold text-[#050505]">
                                                 {s.fullName}
                                               </p>
                                               {isAdmin && (
-                                                <span className="text-[10px] font-semibold text-[#0B7A2C]">
+                                                <span className="text-[10px] font-semibold text-[#1877F2]">
                                                   Campus Admin
                                                 </span>
                                               )}
                                             </div>
                                           </div>
                                         </td>
-                                        <td className="py-3 px-4 font-mono-tabular text-slate-600 whitespace-nowrap">
+                                        <td className="py-3 px-4 font-mono-tabular text-[#65676B] whitespace-nowrap">
                                           {s.schoolId}
                                         </td>
-                                        <td className="py-3 px-4 text-slate-600 whitespace-nowrap">
+                                        <td className="py-3 px-4 text-[#65676B] whitespace-nowrap">
                                           {s.gradeClass}
                                           {s.section ? ` · ${s.section}` : ''}
                                         </td>
-                                        <td className="py-3 px-4 font-mono-tabular text-slate-700 whitespace-nowrap">
+                                        <td className="py-3 px-4 font-mono-tabular text-[#050505] whitespace-nowrap">
                                           {s.postsCount}
                                         </td>
                                         <td className="py-3 px-4 text-right whitespace-nowrap space-x-2">
@@ -1315,7 +1315,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                               onOpenStudentProfile(s);
                                               onClose();
                                             }}
-                                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-700 font-semibold hover:bg-slate-100"
+                                            className="px-2.5 py-1.5 rounded-lg border border-[#E4E6EB] text-[#050505] font-semibold hover:bg-[#F0F2F5]"
                                           >
                                             Profile
                                           </button>
@@ -1328,7 +1328,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                                 onClick={() =>
                                                   void handleRevokeAdmin(s.uid, s.fullName)
                                                 }
-                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 text-[#D91E2A] font-semibold hover:bg-red-100"
+                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 text-[#E41E3F] font-semibold hover:bg-rose-100"
                                               >
                                                 <ShieldOff className="w-3.5 h-3.5" />
                                                 Revoke
@@ -1340,7 +1340,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                                   setPromotingUid(isPromoting ? null : s.uid);
                                                   setPromoteEmail('');
                                                 }}
-                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 text-[#0B7A2C] font-semibold hover:bg-emerald-100"
+                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#E7F3FF] text-[#1877F2] font-semibold hover:bg-[#1877F2] hover:text-white transition-colors"
                                               >
                                                 <ShieldCheck className="w-3.5 h-3.5" />
                                                 Make Admin
@@ -1349,7 +1349,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                         </td>
                                       </tr>
                                       {isPromoting && (
-                                        <tr className="bg-emerald-50/40">
+                                        <tr className="bg-[#E7F3FF]/50">
                                           <td colSpan={5} className="px-4 py-3">
                                             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                                               <input
@@ -1357,7 +1357,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                                 value={promoteEmail}
                                                 onChange={(e) => setPromoteEmail(e.target.value)}
                                                 placeholder={`Enter ${s.fullName}'s Google email...`}
-                                                className="flex-1 h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs"
+                                                className="flex-1 h-9 px-3 rounded-lg border border-[#E4E6EB] bg-white text-xs focus:outline-none focus:border-[#1877F2]"
                                               />
                                               <button
                                                 type="button"
@@ -1365,7 +1365,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                                   !promoteEmail.trim() || roleBusyUid === s.uid
                                                 }
                                                 onClick={() => void handleGrantAdmin(s)}
-                                                className="h-9 px-3.5 rounded-lg bg-[#0B7A2C] text-white text-xs font-semibold hover:bg-[#096424] disabled:opacity-50"
+                                                className="h-9 px-3.5 rounded-lg bg-[#1877F2] text-white text-xs font-semibold hover:bg-[#166FE5] disabled:opacity-50 transition-colors"
                                               >
                                                 Confirm Admin
                                               </button>
@@ -1450,7 +1450,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                           <button
                             type="submit"
                             disabled={!isFirestoreAdmin || annSubmitting}
-                            className="w-full h-10 rounded-xl bg-[#D91E2A] text-white text-sm font-semibold hover:bg-[#B91520] disabled:opacity-50 inline-flex items-center justify-center gap-2"
+                            className="w-full h-10 rounded-xl bg-[#1877F2] text-white text-sm font-semibold hover:bg-[#166FE5] disabled:opacity-50 inline-flex items-center justify-center gap-2 transition-colors"
                           >
                             {annSubmitting ? (
                               <Loader2 className="w-4 h-4 animate-spin" />
@@ -1461,12 +1461,12 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                           </button>
                         </form>
 
-                        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-5 space-y-3">
-                          <h3 className="font-display text-base font-bold text-slate-900">
+                        <div className="lg:col-span-7 bg-white border border-[#E4E6EB] rounded-2xl p-5 space-y-3">
+                          <h3 className="font-display text-base font-bold text-[#050505]">
                             Active Notices ({announcements.length})
                           </h3>
                           {announcements.length === 0 ? (
-                            <p className="text-xs text-slate-500 py-8 text-center">
+                            <p className="text-xs text-[#65676B] py-8 text-center">
                               No announcements posted yet.
                             </p>
                           ) : (
@@ -1474,29 +1474,29 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                               {announcements.map((a) => (
                                 <div
                                   key={a.id}
-                                  className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 flex items-start justify-between gap-3"
+                                  className="p-4 rounded-xl border border-[#E4E6EB] bg-[#F0F2F5]/60 flex items-start justify-between gap-3"
                                 >
                                   <div className="min-w-0 space-y-1">
                                     <div className="flex items-center gap-2">
                                       <span
                                         className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
                                           a.priority === 'urgent'
-                                            ? 'bg-red-100 text-[#D91E2A]'
+                                            ? 'bg-rose-100 text-[#E41E3F]'
                                             : a.priority === 'event'
-                                              ? 'bg-emerald-100 text-[#0B7A2C]'
-                                              : 'bg-slate-200 text-slate-700'
+                                              ? 'bg-emerald-100 text-[#31A24C]'
+                                              : 'bg-[#E7F3FF] text-[#1877F2]'
                                         }`}
                                       >
                                         {a.priority}
                                       </span>
-                                      <h4 className="text-sm font-bold text-slate-900 truncate">
+                                      <h4 className="text-sm font-bold text-[#050505] truncate">
                                         {a.title}
                                       </h4>
                                     </div>
-                                    <p className="text-xs text-slate-600 leading-relaxed">
+                                    <p className="text-xs text-[#65676B] leading-relaxed">
                                       {a.message}
                                     </p>
-                                    <p className="text-[11px] text-slate-400">
+                                    <p className="text-[11px] text-[#65676B]">
                                       By {a.authorName} · {formatRelativeTime(a.createdAt)}
                                     </p>
                                   </div>
@@ -1505,7 +1505,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                       type="button"
                                       onClick={() => void handleDeleteAnnouncement(a.id)}
                                       aria-label="Delete announcement"
-                                      className="p-2 rounded-lg text-slate-400 hover:text-[#D91E2A] hover:bg-red-50 shrink-0"
+                                      className="p-2 rounded-lg text-[#65676B] hover:text-[#E41E3F] hover:bg-rose-50 shrink-0"
                                     >
                                       <Trash2 className="w-4 h-4" />
                                     </button>
@@ -1527,12 +1527,12 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         transition={{ duration: 0.2 }}
                         className="space-y-4"
                       >
-                        <div className="bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between gap-3">
+                        <div className="bg-white border border-[#E4E6EB] rounded-2xl p-4 flex items-center justify-between gap-3">
                           <div>
-                            <h3 className="font-display text-base font-bold text-slate-900">
+                            <h3 className="font-display text-base font-bold text-[#050505]">
                               Uploaded Reel Storage
                             </h3>
-                            <p className="text-xs text-slate-500 font-mono-tabular">
+                            <p className="text-xs text-[#65676B] font-mono-tabular">
                               {videos.length} files ·{' '}
                               {(totalVideoBytes / (1024 * 1024)).toFixed(2)} MB total
                             </p>
@@ -1540,27 +1540,27 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                           <button
                             type="button"
                             onClick={() => adminToken && void loadServerVideos(adminToken)}
-                            className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            className="px-3.5 py-2 rounded-xl border border-[#E4E6EB] text-xs font-semibold text-[#050505] hover:bg-[#F0F2F5]"
                           >
                             Refresh
                           </button>
                         </div>
 
-                        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+                        <div className="bg-white border border-[#E4E6EB] rounded-2xl overflow-hidden">
                           {videosLoading ? (
-                            <div className="py-12 flex items-center justify-center gap-2 text-xs text-slate-500">
-                              <Loader2 className="w-4 h-4 animate-spin text-[#D91E2A]" />
+                            <div className="py-12 flex items-center justify-center gap-2 text-xs text-[#65676B]">
+                              <Loader2 className="w-4 h-4 animate-spin text-[#1877F2]" />
                               Loading video storage...
                             </div>
                           ) : videos.length === 0 ? (
-                            <div className="py-12 text-center text-xs text-slate-500">
+                            <div className="py-12 text-center text-xs text-[#65676B]">
                               No direct video uploads stored on server yet.
                             </div>
                           ) : (
                             <div className="overflow-x-auto">
                               <table className="w-full text-left border-collapse">
                                 <thead>
-                                  <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                                  <tr className="border-b border-[#E4E6EB] bg-[#F0F2F5]/70 text-[11px] font-semibold uppercase tracking-wider text-[#65676B]">
                                     <th className="py-3 px-4">Video ID</th>
                                     <th className="py-3 px-4">MIME Type</th>
                                     <th className="py-3 px-4">Size</th>
@@ -1571,22 +1571,22 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                 </thead>
                                 <tbody className="divide-y divide-slate-100 text-xs">
                                   {videos.map((v) => (
-                                    <tr key={v.id} className="hover:bg-slate-50/70">
-                                      <td className="py-3 px-4 font-mono-tabular text-slate-900">
+                                    <tr key={v.id} className="hover:bg-[#F0F2F5]/50">
+                                      <td className="py-3 px-4 font-mono-tabular text-[#050505]">
                                         {v.id}
                                       </td>
-                                      <td className="py-3 px-4 font-mono-tabular text-slate-600">
+                                      <td className="py-3 px-4 font-mono-tabular text-[#65676B]">
                                         {v.mimeType}
                                       </td>
-                                      <td className="py-3 px-4 font-mono-tabular text-slate-800">
+                                      <td className="py-3 px-4 font-mono-tabular text-[#050505]">
                                         {((v.size || 0) / (1024 * 1024)).toFixed(2)} MB
                                       </td>
                                       <td className="py-3 px-4">
-                                        <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-[#0B7A2C] font-semibold capitalize">
+                                        <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-[#31A24C] font-semibold capitalize">
                                           {v.status}
                                         </span>
                                       </td>
-                                      <td className="py-3 px-4 font-mono-tabular text-slate-500">
+                                      <td className="py-3 px-4 font-mono-tabular text-[#65676B]">
                                         {formatRelativeTime(v.createdAt)}
                                       </td>
                                       <td className="py-3 px-4 text-right">
@@ -1594,7 +1594,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                           type="button"
                                           disabled={deletingVideoId === v.id}
                                           onClick={() => void handleDeleteVideoAdmin(v.id)}
-                                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[#D91E2A] hover:bg-red-50 font-semibold disabled:opacity-40"
+                                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[#E41E3F] hover:bg-rose-50 font-semibold disabled:opacity-40"
                                         >
                                           {deletingVideoId === v.id ? (
                                             <Loader2 className="w-3.5 h-3.5 animate-spin" />

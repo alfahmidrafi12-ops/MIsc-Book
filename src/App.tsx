@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import {
+  ArrowUp,
   Bookmark,
   Camera,
   Check,
@@ -107,7 +108,16 @@ function CampusWorkspace() {
   } | null>(null);
   const [lightbox, setLightbox] = useState<{ src: string; title: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [showScrollTop, setShowScrollTop] = useState(false);
   const viewedPostsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const onScroll = () => {
+      setShowScrollTop(window.scrollY > 480);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -154,7 +164,7 @@ function CampusWorkspace() {
   // Global Admin Panel shortcuts: Shift+Ctrl+A (when not captured by browser), Alt+Shift+A, Ctrl+Alt+A
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const isAKey = e.code === 'KeyA' || e.key.toLowerCase() === 'a';
+      const isAKey = e.code === 'KeyA' || (e.key ?? '').toLowerCase() === 'a';
       if (!isAKey) return;
       const matchesCombo =
         ((e.ctrlKey || e.metaKey) && e.shiftKey) ||
@@ -373,9 +383,9 @@ function CampusWorkspace() {
       if (feedFilter !== 'all' && p.kind !== feedFilter) return false;
       if (!q) return true;
       return (
-        p.authorName.toLowerCase().includes(q) ||
-        p.authorSchoolId.toLowerCase().includes(q) ||
-        p.caption.toLowerCase().includes(q)
+        (p.authorName || '').toLowerCase().includes(q) ||
+        (p.authorSchoolId || '').toLowerCase().includes(q) ||
+        (p.caption || '').toLowerCase().includes(q)
       );
     });
   }, [posts, feedFilter, searchQuery]);
@@ -399,7 +409,7 @@ function CampusWorkspace() {
           className="w-14 h-14 rounded-2xl border border-slate-200 object-cover shadow-sm"
         />
         <div className="flex items-center gap-2 text-sm font-medium text-slate-600">
-          <Loader2 className="w-4 h-4 animate-spin text-[#D91E2A]" />
+          <Loader2 className="w-4 h-4 animate-spin text-[#1877F2]" />
           Loading MISC Students Book...
         </div>
       </div>
@@ -430,7 +440,7 @@ function CampusWorkspace() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F0F2F5] pb-20 md:pb-10">
+    <div className="min-h-screen pb-20 md:pb-10">
       <Navbar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -450,15 +460,15 @@ function CampusWorkspace() {
         }}
       />
 
-      <main className="max-w-7xl mx-auto px-0 sm:px-6 lg:px-8 pt-3 sm:pt-5">
+      <main className="max-w-7xl mx-auto px-0 sm:px-6 lg:px-8 pt-2.5 sm:pt-5 pb-24 md:pb-10">
         <AnimatePresence mode="wait">
           {activeTab === 'feed' && (
             <motion.div
               key="tab-feed"
-              initial={{ opacity: 0, y: 10 }}
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
               className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
             >
               {/* Facebook Left Sidebar */}
@@ -466,7 +476,7 @@ function CampusWorkspace() {
                 <button
                   type="button"
                   onClick={() => openProfilePage(student)}
-                  className="w-full p-2.5 rounded-xl hover:bg-slate-200/70 flex items-center gap-3 text-left transition-colors"
+                  className="w-full p-2.5 rounded-xl hover:bg-white/80 hover:shadow-xs flex items-center gap-3 text-left transition-all duration-150"
                 >
                   <AssetImage
                     src={student.avatarUrl}
@@ -486,9 +496,9 @@ function CampusWorkspace() {
                 <button
                   type="button"
                   onClick={() => setActiveTab('feed')}
-                  className="w-full px-3 py-2.5 rounded-xl bg-white text-slate-900 font-semibold text-sm flex items-center gap-3 shadow-xs"
+                  className="w-full px-3 py-2.5 rounded-xl bg-[#E7F3FF] text-[#1877F2] font-semibold text-sm flex items-center gap-3 shadow-2xs"
                 >
-                  <span className="w-8 h-8 rounded-full bg-red-50 text-[#D91E2A] flex items-center justify-center">
+                  <span className="w-8 h-8 rounded-full bg-[#1877F2] text-white flex items-center justify-center">
                     <Home className="w-4 h-4" />
                   </span>
                   <span>Feed</span>
@@ -497,9 +507,9 @@ function CampusWorkspace() {
                 <button
                   type="button"
                   onClick={() => setActiveTab('reels')}
-                  className="w-full px-3 py-2.5 rounded-xl hover:bg-slate-200/70 text-slate-700 font-semibold text-sm flex items-center gap-3 transition-colors"
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-[#E4E6EB]/70 text-[#050505] font-semibold text-sm flex items-center gap-3 transition-colors"
                 >
-                  <span className="w-8 h-8 rounded-full bg-emerald-50 text-[#0B7A2C] flex items-center justify-center">
+                  <span className="w-8 h-8 rounded-full bg-[#E7F3FF] text-[#1877F2] flex items-center justify-center">
                     <Clapperboard className="w-4 h-4" />
                   </span>
                   <span>Reels</span>
@@ -508,16 +518,16 @@ function CampusWorkspace() {
                 <button
                   type="button"
                   onClick={() => setActiveTab('friends')}
-                  className="w-full px-3 py-2.5 rounded-xl hover:bg-slate-200/70 text-slate-700 font-semibold text-sm flex items-center justify-between transition-colors"
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-[#E4E6EB]/70 text-[#050505] font-semibold text-sm flex items-center justify-between transition-colors"
                 >
                   <span className="flex items-center gap-3">
-                    <span className="w-8 h-8 rounded-full bg-slate-200/80 text-slate-900 flex items-center justify-center">
+                    <span className="w-8 h-8 rounded-full bg-[#E4E6EB]/80 text-[#050505] flex items-center justify-center">
                       <Users className="w-4 h-4" />
                     </span>
                     <span>Friends</span>
                   </span>
                   {incomingRequests.length > 0 && (
-                    <span className="px-2 py-0.5 rounded-full bg-[#D91E2A] text-white text-xs font-mono-tabular">
+                    <span className="px-2 py-0.5 rounded-full bg-[#1877F2] text-white text-xs font-mono-tabular">
                       {incomingRequests.length}
                     </span>
                   )}
@@ -526,16 +536,16 @@ function CampusWorkspace() {
                 <button
                   type="button"
                   onClick={() => setActiveTab('saved')}
-                  className="w-full px-3 py-2.5 rounded-xl hover:bg-slate-200/70 text-slate-700 font-semibold text-sm flex items-center justify-between transition-colors"
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-[#E4E6EB]/70 text-[#050505] font-semibold text-sm flex items-center justify-between transition-colors"
                 >
                   <span className="flex items-center gap-3">
-                    <span className="w-8 h-8 rounded-full bg-slate-200/80 text-slate-900 flex items-center justify-center">
+                    <span className="w-8 h-8 rounded-full bg-[#E4E6EB]/80 text-[#050505] flex items-center justify-center">
                       <Bookmark className="w-4 h-4" />
                     </span>
                     <span>Saved Posts</span>
                   </span>
                   {savedPosts.length > 0 && (
-                    <span className="text-xs font-mono-tabular text-slate-500">
+                    <span className="text-xs font-mono-tabular text-[#65676B]">
                       {savedPosts.length}
                     </span>
                   )}
@@ -544,9 +554,9 @@ function CampusWorkspace() {
                 <button
                   type="button"
                   onClick={() => openProfilePage(student)}
-                  className="w-full px-3 py-2.5 rounded-xl hover:bg-slate-200/70 text-slate-700 font-semibold text-sm flex items-center gap-3 transition-colors"
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-[#E4E6EB]/70 text-[#050505] font-semibold text-sm flex items-center gap-3 transition-colors"
                 >
-                  <span className="w-8 h-8 rounded-full bg-slate-200/80 text-slate-900 flex items-center justify-center">
+                  <span className="w-8 h-8 rounded-full bg-[#E4E6EB]/80 text-[#050505] flex items-center justify-center">
                     <UserIcon className="w-4 h-4" />
                   </span>
                   <span>My Profile</span>
@@ -556,9 +566,9 @@ function CampusWorkspace() {
                   <button
                     type="button"
                     onClick={() => setAdminOpen(true)}
-                    className="w-full px-3 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm flex items-center gap-3 shadow-xs transition-colors mt-2"
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#E7F3FF] hover:bg-[#1877F2] text-[#1877F2] hover:text-white font-semibold text-sm flex items-center gap-3 shadow-2xs transition-colors mt-2 group"
                   >
-                    <span className="w-8 h-8 rounded-full bg-white/10 text-[#D91E2A] flex items-center justify-center">
+                    <span className="w-8 h-8 rounded-full bg-[#1877F2] text-white group-hover:bg-white/20 flex items-center justify-center transition-colors">
                       <Shield className="w-4 h-4" />
                     </span>
                     <span>Admin Panel</span>
@@ -570,8 +580,8 @@ function CampusWorkspace() {
               <section className="lg:col-span-6 w-full max-w-[640px] mx-auto space-y-3 sm:space-y-4">
                 {announcements.length > 0 && (
                   <div className="lg:hidden px-3 sm:px-0">
-                    <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-xs flex items-start gap-3">
-                      <span className="w-8 h-8 rounded-xl bg-red-50 text-[#D91E2A] flex items-center justify-center shrink-0">
+                    <div className="bg-white border border-[#E4E6EB] rounded-2xl p-3.5 shadow-xs flex items-start gap-3">
+                      <span className="w-8 h-8 rounded-xl bg-[#E7F3FF] text-[#1877F2] flex items-center justify-center shrink-0">
                         <Megaphone className="w-4 h-4" />
                       </span>
                       <div className="min-w-0 flex-1">
@@ -596,7 +606,7 @@ function CampusWorkspace() {
                 />
 
                 {/* Facebook "What's on your mind?" Composer Card */}
-                <div className="fb-card p-3.5 sm:p-4 space-y-3">
+                <div className="fb-feed-card p-3.5 sm:p-4 space-y-3">
                   <div className="flex items-center gap-2.5">
                     <button
                       type="button"
@@ -613,7 +623,7 @@ function CampusWorkspace() {
                       type="button"
                       whileTap={{ scale: 0.99 }}
                       onClick={() => handleOpenCreate('text')}
-                      className="flex-1 text-left px-4 h-10 rounded-full bg-[#F0F2F5] hover:bg-slate-200/80 text-sm text-slate-500 transition-colors truncate"
+                      className="flex-1 text-left px-4 h-11 sm:h-10 rounded-full bg-[#F0F2F5] hover:bg-slate-200/80 text-sm text-slate-500 transition-colors truncate"
                     >
                       What&apos;s on your mind, {student.fullName.split(' ')[0]}?
                     </motion.button>
@@ -624,35 +634,36 @@ function CampusWorkspace() {
                       type="button"
                       whileTap={{ scale: 0.96 }}
                       onClick={() => handleOpenCreate('photo')}
-                      className="min-h-[42px] rounded-xl hover:bg-slate-100 text-xs sm:text-sm font-semibold text-slate-700 inline-flex items-center justify-center gap-2 transition-colors"
+                      className="min-h-[44px] rounded-xl hover:bg-[#F0F2F5] text-xs sm:text-sm font-semibold text-[#050505] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap"
                     >
-                      <Camera className="w-4 h-4 text-[#D91E2A]" />
+                      <Camera className="w-4 h-4 text-[#45BD62] shrink-0" />
                       <span>Photo</span>
                     </motion.button>
                     <motion.button
                       type="button"
                       whileTap={{ scale: 0.96 }}
                       onClick={() => handleOpenCreate('reel')}
-                      className="min-h-[42px] rounded-xl hover:bg-slate-100 text-xs sm:text-sm font-semibold text-slate-700 inline-flex items-center justify-center gap-2 transition-colors"
+                      className="min-h-[44px] rounded-xl hover:bg-[#F0F2F5] text-xs sm:text-sm font-semibold text-[#050505] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap"
                     >
-                      <Clapperboard className="w-4 h-4 text-[#0B7A2C]" />
-                      <span>Video / Reel</span>
+                      <Clapperboard className="w-4 h-4 text-[#1877F2] shrink-0" />
+                      <span className="sm:hidden">Reel</span>
+                      <span className="hidden sm:inline">Video / Reel</span>
                     </motion.button>
                     <motion.button
                       type="button"
                       whileTap={{ scale: 0.96 }}
                       onClick={() => handleOpenCreate('text')}
-                      className="min-h-[42px] rounded-xl hover:bg-slate-100 text-xs sm:text-sm font-semibold text-slate-700 inline-flex items-center justify-center gap-2 transition-colors"
+                      className="min-h-[44px] rounded-xl hover:bg-[#F0F2F5] text-xs sm:text-sm font-semibold text-[#050505] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap"
                     >
-                      <Smile className="w-4 h-4 text-amber-500" />
+                      <Smile className="w-4 h-4 text-[#F7B928] shrink-0" />
                       <span>Feeling</span>
                     </motion.button>
                   </div>
                 </div>
 
-                {/* Animated Feed Filter Switcher */}
+                {/* Animated Feed Filter Switcher + Mobile Saved Shortcut */}
                 <div className="px-3 sm:px-0 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1 p-1 rounded-xl bg-white border border-slate-200 w-fit">
+                  <div className="flex items-center gap-1 p-1 rounded-xl bg-white border border-[#E4E6EB] w-fit overflow-x-auto no-scrollbar">
                     {(
                       [
                         { id: 'all', label: 'All Posts' },
@@ -666,15 +677,15 @@ function CampusWorkspace() {
                           key={f.id}
                           type="button"
                           onClick={() => setFeedFilter(f.id)}
-                          className={`relative px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                            active ? 'text-white' : 'text-slate-600 hover:text-slate-900'
+                          className={`relative px-3.5 min-h-[34px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                            active ? 'text-[#1877F2]' : 'text-[#65676B] hover:text-[#050505]'
                           }`}
                         >
                           {active && (
                             <motion.span
                               layoutId="feed-filter-pill"
                               transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                              className="absolute inset-0 rounded-lg bg-slate-900"
+                              className="absolute inset-0 rounded-lg bg-[#E7F3FF]"
                             />
                           )}
                           <span className="relative z-10">{f.label}</span>
@@ -683,15 +694,30 @@ function CampusWorkspace() {
                     })}
                   </div>
 
-                  {searchQuery && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery('')}
+                        className="text-xs font-medium text-[#1877F2] hover:underline whitespace-nowrap"
+                      >
+                        Clear
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => setSearchQuery('')}
-                      className="text-xs font-medium text-[#D91E2A] hover:underline"
+                      onClick={() => setActiveTab('saved')}
+                      className="md:hidden inline-flex items-center gap-1.5 px-3 min-h-[38px] rounded-xl bg-white border border-[#E4E6EB] text-xs font-semibold text-[#050505] hover:bg-[#F0F2F5] shadow-2xs whitespace-nowrap"
                     >
-                      Clear search
+                      <Bookmark className="w-3.5 h-3.5 text-[#1877F2]" />
+                      <span>Saved</span>
+                      {savedPosts.length > 0 && (
+                        <span className="font-mono-tabular text-[#65676B]">
+                          {savedPosts.length}
+                        </span>
+                      )}
                     </button>
-                  )}
+                  </div>
                 </div>
 
                 {/* Posts Feed */}
@@ -700,28 +726,28 @@ function CampusWorkspace() {
                     {[1, 2].map((n) => (
                       <div
                         key={n}
-                        className="h-64 rounded-2xl bg-white border border-slate-200 skeleton-shimmer"
+                        className="h-64 rounded-2xl bg-white border border-[#E4E6EB] skeleton-shimmer"
                       />
                     ))}
                   </div>
                 ) : filteredPosts.length === 0 ? (
-                  <div className="fb-card p-8 sm:p-10 text-center space-y-3">
+                  <div className="fb-feed-card p-8 sm:p-10 text-center space-y-3">
                     <img
                       src={CAMPUS_LOGO_PATH}
                       alt="MISC Students Book"
                       referrerPolicy="no-referrer"
-                      className="w-12 h-12 rounded-2xl mx-auto border border-slate-200 object-cover"
+                      className="w-12 h-12 rounded-2xl mx-auto border border-[#E4E6EB] object-cover"
                     />
-                    <h3 className="font-display text-lg font-bold text-slate-900">
+                    <h3 className="font-display text-lg font-bold text-[#050505]">
                       Share the First Update
                     </h3>
-                    <p className="text-sm text-slate-600 max-w-sm mx-auto">
+                    <p className="text-sm text-[#65676B] max-w-sm mx-auto">
                       Post a photo, write an update, or upload a video reel of any length.
                     </p>
                     <button
                       type="button"
                       onClick={() => handleOpenCreate('photo')}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#D91E2A] text-white text-sm font-semibold hover:bg-[#B91520]"
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#1877F2] text-white text-sm font-semibold hover:bg-[#166FE5] transition-colors"
                     >
                       <Plus className="w-4 h-4" />
                       Create Post
@@ -729,10 +755,11 @@ function CampusWorkspace() {
                   </div>
                 ) : (
                   <div className="space-y-3 sm:space-y-4">
-                    {filteredPosts.map((post) => (
+                    {filteredPosts.map((post, idx) => (
                       <PostCard
                         key={post.id}
                         post={post}
+                        index={idx}
                         currentUid={user.uid}
                         userReaction={userReactions[post.id]}
                         isSaved={savedPostIds.has(post.id)}
@@ -771,8 +798,8 @@ function CampusWorkspace() {
                 {announcements.length > 0 && (
                   <div className="fb-card p-4 space-y-3">
                     <div className="flex items-center gap-2">
-                      <Megaphone className="w-4 h-4 text-[#D91E2A]" />
-                      <h2 className="font-display text-sm font-bold text-slate-900">
+                      <Megaphone className="w-4 h-4 text-[#1877F2]" />
+                      <h2 className="font-display text-sm font-bold text-[#050505]">
                         Campus Notices
                       </h2>
                     </div>
@@ -780,23 +807,23 @@ function CampusWorkspace() {
                       {announcements.slice(0, 3).map((a) => (
                         <div
                           key={a.id}
-                          className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1"
+                          className="p-3 rounded-xl bg-[#F0F2F5]/80 border border-[#E4E6EB] space-y-1"
                         >
                           <div className="flex items-center gap-1.5">
                             <span
                               className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
                                 a.priority === 'urgent'
-                                  ? 'bg-red-100 text-[#D91E2A]'
+                                  ? 'bg-rose-100 text-[#E41E3F]'
                                   : a.priority === 'event'
-                                    ? 'bg-emerald-100 text-[#0B7A2C]'
-                                    : 'bg-slate-200 text-slate-700'
+                                    ? 'bg-emerald-100 text-[#31A24C]'
+                                    : 'bg-[#E7F3FF] text-[#1877F2]'
                               }`}
                             >
                               {a.priority}
                             </span>
-                            <p className="text-xs font-bold text-slate-900 truncate">{a.title}</p>
+                            <p className="text-xs font-bold text-[#050505] truncate">{a.title}</p>
                           </div>
-                          <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
+                          <p className="text-xs text-[#65676B] leading-relaxed line-clamp-3">
                             {a.message}
                           </p>
                         </div>
@@ -808,13 +835,13 @@ function CampusWorkspace() {
                 {incomingRequests.length > 0 && (
                   <div className="fb-card p-4 space-y-3">
                     <div className="flex items-center justify-between">
-                      <h2 className="font-display text-sm font-bold text-slate-900">
+                      <h2 className="font-display text-sm font-bold text-[#050505]">
                         Friend Requests
                       </h2>
                       <button
                         type="button"
                         onClick={() => setActiveTab('friends')}
-                        className="text-xs font-semibold text-[#D91E2A] hover:underline"
+                        className="text-xs font-semibold text-[#1877F2] hover:underline"
                       >
                         See All
                       </button>
@@ -833,13 +860,13 @@ function CampusWorkspace() {
                               <AssetImage
                                 src={requester.avatarUrl}
                                 alt={requester.fullName}
-                                className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
+                                className="w-9 h-9 rounded-full object-cover border border-[#E4E6EB] shrink-0"
                               />
                               <div className="min-w-0">
-                                <p className="text-xs font-semibold text-slate-900 truncate">
+                                <p className="text-xs font-semibold text-[#050505] truncate">
                                   {requester.fullName}
                                 </p>
-                                <p className="text-[11px] text-slate-500 truncate">
+                                <p className="text-[11px] text-[#65676B] truncate">
                                   {requester.gradeClass}
                                 </p>
                               </div>
@@ -848,7 +875,7 @@ function CampusWorkspace() {
                               <button
                                 type="button"
                                 onClick={() => void acceptFriendRequest(student, req)}
-                                className="h-7 rounded-lg bg-[#D91E2A] text-white text-[11px] font-semibold hover:bg-[#B91520] inline-flex items-center justify-center gap-1"
+                                className="h-7 rounded-lg bg-[#1877F2] text-white text-[11px] font-semibold hover:bg-[#166FE5] inline-flex items-center justify-center gap-1 transition-colors"
                               >
                                 <Check className="w-3 h-3" />
                                 Confirm
@@ -856,7 +883,7 @@ function CampusWorkspace() {
                               <button
                                 type="button"
                                 onClick={() => void removeFriendship(req.id)}
-                                className="h-7 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-semibold hover:bg-slate-200"
+                                className="h-7 rounded-lg bg-[#E4E6EB] text-[#050505] text-[11px] font-semibold hover:bg-[#D8DADF] transition-colors"
                               >
                                 Delete
                               </button>
@@ -870,11 +897,11 @@ function CampusWorkspace() {
 
                 <div className="fb-card p-4 space-y-2">
                   <div className="flex items-center justify-between pb-1">
-                    <h2 className="font-display text-sm font-bold text-slate-900">Classmates</h2>
+                    <h2 className="font-display text-sm font-bold text-[#050505]">Classmates</h2>
                     <button
                       type="button"
                       onClick={() => setActiveTab('friends')}
-                      className="text-xs font-semibold text-[#0B7A2C] hover:underline"
+                      className="text-xs font-semibold text-[#1877F2] hover:underline"
                     >
                       See All
                     </button>
@@ -915,10 +942,10 @@ function CampusWorkspace() {
           {activeTab === 'reels' && (
             <motion.div
               key="tab-reels"
-              initial={{ opacity: 0, y: 10 }}
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
               className="px-2 sm:px-0"
             >
               <ReelsStage
@@ -939,10 +966,10 @@ function CampusWorkspace() {
           {activeTab === 'friends' && (
             <motion.div
               key="tab-friends"
-              initial={{ opacity: 0, y: 10 }}
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
               className="px-3 sm:px-0"
             >
               <StudentDirectoryView
@@ -969,26 +996,26 @@ function CampusWorkspace() {
           {activeTab === 'saved' && (
             <motion.div
               key="tab-saved"
-              initial={{ opacity: 0, y: 10 }}
+              initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
               className="max-w-2xl mx-auto px-0 sm:px-0 space-y-4"
             >
-              <div className="fb-card p-5 flex items-center justify-between">
+              <div className="fb-feed-card p-4 sm:p-5 flex items-center justify-between gap-3">
                 <div>
                   <h1 className="font-display text-xl font-bold text-slate-900">Saved Posts</h1>
                   <p className="text-xs text-slate-500 mt-0.5">
                     Posts and reels you bookmarked for later
                   </p>
                 </div>
-                <span className="text-xs font-mono-tabular font-semibold text-slate-600">
+                <span className="text-xs font-mono-tabular font-semibold text-slate-600 shrink-0">
                   {savedPosts.length} saved
                 </span>
               </div>
 
               {savedPosts.length === 0 ? (
-                <div className="fb-card p-10 text-center space-y-2">
+                <div className="fb-feed-card p-10 text-center space-y-2">
                   <Bookmark className="w-7 h-7 text-slate-400 mx-auto" />
                   <p className="text-sm font-semibold text-slate-800">No saved posts yet</p>
                   <p className="text-xs text-slate-500">
@@ -997,10 +1024,11 @@ function CampusWorkspace() {
                 </div>
               ) : (
                 <div className="space-y-3 sm:space-y-4">
-                  {savedPosts.map((post) => (
+                  {savedPosts.map((post, idx) => (
                     <PostCard
                       key={post.id}
                       post={post}
+                      index={idx}
                       currentUid={user.uid}
                       userReaction={userReactions[post.id]}
                       isSaved={true}
@@ -1188,16 +1216,35 @@ function CampusWorkspace() {
       </AnimatePresence>
 
       <AnimatePresence>
+        {showScrollTop && (
+          <motion.button
+            type="button"
+            initial={{ opacity: 0, scale: 0.85, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.85, y: 12 }}
+            whileHover={{ y: -2 }}
+            whileTap={{ scale: 0.92 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            aria-label="Back to top"
+            className="fixed bottom-20 md:bottom-6 left-3 sm:left-6 z-30 w-11 h-11 rounded-full bg-white/95 backdrop-blur-md border border-[#E4E6EB] text-[#050505] hover:text-[#1877F2] shadow-lg flex items-center justify-center transition-colors"
+          >
+            <ArrowUp className="w-4 h-4" />
+          </motion.button>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
         {toast && (
           <motion.div
             initial={{ opacity: 0, y: 16, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.95 }}
             transition={{ type: 'spring', stiffness: 400, damping: 28 }}
-            className="fixed bottom-18 md:bottom-6 right-4 sm:right-6 z-50 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl flex items-center gap-2.5 text-sm font-medium"
+            className="fixed bottom-20 md:bottom-6 inset-x-3 sm:inset-x-auto sm:right-6 z-50 bg-[#050505] text-white px-4 py-3 rounded-xl shadow-xl flex items-center gap-2.5 text-sm font-medium"
           >
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>{toast}</span>
+            <CheckCircle2 className="w-4 h-4 text-[#45BD62] shrink-0" />
+            <span className="truncate">{toast}</span>
           </motion.div>
         )}
       </AnimatePresence>
@@ -1208,7 +1255,7 @@ function CampusWorkspace() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <MotionConfig reducedMotion="user">
+      <MotionConfig reducedMotion="user" transition={{ ease: [0.22, 1, 0.36, 1] }}>
         <CampusWorkspace />
       </MotionConfig>
     </ErrorBoundary>

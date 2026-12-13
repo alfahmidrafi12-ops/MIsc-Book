@@ -80,7 +80,7 @@ export const MediaRenderer: React.FC<MediaRendererProps> = ({
           <div
             className={`w-full aspect-video ${frameClass} bg-slate-100 flex flex-col items-center justify-center gap-2 text-slate-500`}
           >
-            <Loader2 className="w-6 h-6 animate-spin text-[#D91E2A]" />
+            <Loader2 className="w-6 h-6 animate-spin text-[#1877F2]" />
             <span className="text-xs font-medium">Loading campus reel...</span>
           </div>
         );
@@ -160,10 +160,8 @@ export const MediaRenderer: React.FC<MediaRendererProps> = ({
   if (loading) {
     return (
       <div
-        className={`w-full ${kind === 'icon' ? 'h-48' : 'h-72'} ${frameClass} bg-slate-100 flex items-center justify-center`}
-      >
-        <Loader2 className="w-6 h-6 animate-spin text-[#D91E2A]" />
-      </div>
+        className={`w-full ${kind === 'icon' ? 'h-48' : 'h-72'} ${frameClass} skeleton-shimmer`}
+      />
     );
   }
 
@@ -186,7 +184,7 @@ export const MediaRenderer: React.FC<MediaRendererProps> = ({
         <button
           type="button"
           onClick={() => onImageClick?.(src)}
-          className="w-32 h-32 rounded-2xl bg-white border border-slate-200 shadow-sm p-3 flex items-center justify-center hover:scale-[1.03] transition-transform"
+          className="w-32 h-32 rounded-2xl bg-white border border-slate-200 shadow-sm p-3 flex items-center justify-center hover:scale-[1.03] transition-transform duration-300 ease-out"
         >
           <img
             src={src}
@@ -204,14 +202,14 @@ export const MediaRenderer: React.FC<MediaRendererProps> = ({
     <button
       type="button"
       onClick={() => onImageClick?.(src)}
-      className={`block w-full overflow-hidden bg-slate-100 ${frameClass} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D91E2A]`}
+      className={`group/media block w-full overflow-hidden bg-slate-100 ${frameClass} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1877F2]`}
     >
       <img
         src={src}
         alt={alt}
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
-        className={`w-full ${compact ? 'max-h-72' : 'max-h-[560px]'} object-cover hover:scale-[1.01] transition-transform duration-200`}
+        className={`w-full ${compact ? 'max-h-72' : 'max-h-[560px]'} object-cover group-hover/media:scale-[1.02] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]`}
       />
     </button>
   );

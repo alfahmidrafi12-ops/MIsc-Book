@@ -58,7 +58,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               src={CAMPUS_LOGO_PATH}
               alt="MISC Students Book"
               referrerPolicy="no-referrer"
-              className="w-10 h-10 rounded-full border border-slate-200 object-cover shrink-0"
+              className="w-10 h-10 rounded-xl border border-[#E4E6EB] object-cover shrink-0"
             />
             <div className="min-w-0">
               <h1 className="font-display text-xl font-bold text-slate-900 truncate">
@@ -80,7 +80,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {error && (
-            <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-sm text-[#D91E2A]">
+            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-sm text-[#E41E3F]">
               {error}
             </div>
           )}
@@ -99,7 +99,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="e.g., Arian Rahman"
-                className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50/60 text-sm text-slate-900 focus:outline-none focus:bg-white focus:border-[#D91E2A]"
+                className="w-full h-11 px-3.5 rounded-xl border border-[#E4E6EB] bg-[#F0F2F5]/60 text-sm text-[#050505] focus:outline-none focus:bg-white focus:border-[#1877F2]"
               />
             </div>
 
@@ -119,7 +119,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 value={schoolId}
                 onChange={(e) => setSchoolId(e.target.value)}
                 placeholder="e.g., MISC-2026-104"
-                className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50/60 text-sm font-mono-tabular text-slate-900 focus:outline-none focus:bg-white focus:border-[#D91E2A]"
+                className="w-full h-11 px-3.5 rounded-xl border border-[#E4E6EB] bg-[#F0F2F5]/60 text-sm font-mono-tabular text-[#050505] focus:outline-none focus:bg-white focus:border-[#1877F2]"
               />
             </div>
 
@@ -136,7 +136,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 value={gradeClass}
                 onChange={(e) => setGradeClass(e.target.value)}
                 placeholder="e.g., Class 10"
-                className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50/60 text-sm text-slate-900 focus:outline-none focus:bg-white focus:border-[#D91E2A]"
+                className="w-full h-11 px-3.5 rounded-xl border border-[#E4E6EB] bg-[#F0F2F5]/60 text-sm text-[#050505] focus:outline-none focus:bg-white focus:border-[#1877F2]"
               />
             </div>
 
@@ -154,7 +154,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 value={section}
                 onChange={(e) => setSection(e.target.value)}
                 placeholder="e.g., Section A"
-                className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50/60 text-sm text-slate-900 focus:outline-none focus:bg-white focus:border-[#D91E2A]"
+                className="w-full h-11 px-3.5 rounded-xl border border-[#E4E6EB] bg-[#F0F2F5]/60 text-sm text-[#050505] focus:outline-none focus:bg-white focus:border-[#1877F2]"
               />
             </div>
           </div>
@@ -175,7 +175,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               value={bio}
               onChange={(e) => setBio(e.target.value)}
               placeholder="Tell classmates about your interests, clubs, or favorite subjects..."
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/60 text-sm text-slate-900 focus:outline-none focus:bg-white focus:border-[#D91E2A] resize-none"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#E4E6EB] bg-[#F0F2F5]/60 text-sm text-[#050505] focus:outline-none focus:bg-white focus:border-[#1877F2] resize-none"
             />
           </div>
 
@@ -184,7 +184,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               type="submit"
               whileTap={{ scale: 0.97 }}
               disabled={submitting}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#D91E2A] text-white text-sm font-semibold hover:bg-[#B91520] disabled:opacity-60 transition-colors min-h-[44px]"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#1877F2] text-white text-sm font-semibold hover:bg-[#166FE5] disabled:opacity-60 transition-colors min-h-[44px]"
             >
               {submitting ? (
                 <>

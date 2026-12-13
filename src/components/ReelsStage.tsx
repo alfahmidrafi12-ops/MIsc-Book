@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Bookmark,
@@ -46,6 +46,8 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
   const [direction, setDirection] = useState<1 | -1>(1);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [desktopPickerOpen, setDesktopPickerOpen] = useState(false);
+  const touchStartYRef = useRef<number | null>(null);
+  const reelLongPressRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (activeIndex >= reels.length && reels.length > 0) {
@@ -62,6 +64,25 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
     }
   }, [activeIndex, reels, onViewReel]);
 
+  useEffect(() => {
+    if (reels.length <= 1) return;
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setDirection(1);
+        setActiveIndex((prev) => (prev + 1) % reels.length);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setDirection(-1);
+        setActiveIndex((prev) => (prev - 1 + reels.length) % reels.length);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [reels.length]);
+
   if (reels.length === 0) {
     return (
       <motion.div
@@ -69,11 +90,11 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
         animate={{ opacity: 1, y: 0 }}
         className="fb-card p-8 sm:p-12 text-center max-w-2xl mx-auto"
       >
-        <div className="w-14 h-14 rounded-2xl bg-red-50 text-[#D91E2A] flex items-center justify-center mx-auto mb-4">
+        <div className="w-14 h-14 rounded-2xl bg-[#E7F3FF] text-[#1877F2] flex items-center justify-center mx-auto mb-4">
           <Clapperboard className="w-7 h-7" />
         </div>
-        <h2 className="font-display text-2xl font-bold text-slate-900 mb-2">No Reels Yet</h2>
-        <p className="text-sm text-slate-600 max-w-md mx-auto mb-6">
+        <h2 className="font-display text-2xl font-bold text-[#050505] mb-2">No Reels Yet</h2>
+        <p className="text-sm text-[#65676B] max-w-md mx-auto mb-6">
           Upload a video of any length or share a YouTube or Drive link with your classmates.
         </p>
         <motion.button
@@ -81,7 +102,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.96 }}
           onClick={onOpenCreateReel}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#D91E2A] text-white text-sm font-semibold hover:bg-[#B91520] shadow-xs"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#1877F2] text-white text-sm font-semibold hover:bg-[#166FE5] shadow-xs transition-colors"
         >
           <Plus className="w-4 h-4" />
           Upload Reel
@@ -112,15 +133,30 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
 
   return (
     <>
-      {/* Mobile Vertical Full-Viewport Reels Experience */}
-      <div className="lg:hidden relative h-[calc(100dvh-132px)] min-h-[480px] rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 shadow-lg flex flex-col justify-center">
+      {/* Mobile Vertical Full-Viewport Reels Experience with Touch Swipe */}
+      <div
+        onTouchStart={(e) => {
+          touchStartYRef.current = e.touches[0]?.clientY ?? null;
+        }}
+        onTouchEnd={(e) => {
+          if (touchStartYRef.current === null || reels.length <= 1) return;
+          const endY = e.changedTouches[0]?.clientY ?? touchStartYRef.current;
+          const deltaY = touchStartYRef.current - endY;
+          touchStartYRef.current = null;
+          if (Math.abs(deltaY) > 48) {
+            if (deltaY > 0) goNext();
+            else goPrev();
+          }
+        }}
+        className="lg:hidden relative h-[calc(100dvh-136px-env(safe-area-inset-bottom,0px))] min-h-[460px] rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 shadow-lg flex flex-col justify-center touch-pan-x"
+      >
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={currentReel.id}
-            initial={{ opacity: 0, y: direction * 28 }}
+            initial={{ opacity: 0, y: direction * 22 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: direction * -28 }}
-            transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+            exit={{ opacity: 0, y: direction * -22 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             className="absolute inset-0 flex items-center justify-center"
           >
             <MediaRenderer
@@ -154,7 +190,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
             type="button"
             whileTap={{ scale: 0.94 }}
             onClick={onOpenCreateReel}
-            className="pointer-events-auto inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-[#D91E2A] text-white text-xs font-semibold min-h-[36px] shadow-md"
+            className="pointer-events-auto inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-semibold min-h-[36px] shadow-md transition-colors"
           >
             <Plus className="w-3.5 h-3.5" />
             Add Reel
@@ -218,6 +254,12 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
               type="button"
               whileTap={{ scale: 0.88 }}
               onClick={() => void onReact(currentReel, currentReaction ? null : 'like')}
+              onTouchStart={() => {
+                reelLongPressRef.current = window.setTimeout(() => setPickerOpen(true), 380);
+              }}
+              onTouchEnd={() => {
+                if (reelLongPressRef.current) window.clearTimeout(reelLongPressRef.current);
+              }}
               onContextMenu={(e) => {
                 e.preventDefault();
                 setPickerOpen((prev) => !prev);
@@ -227,7 +269,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
               <span
                 className={`w-11 h-11 rounded-full flex items-center justify-center backdrop-blur-xs border transition-colors ${
                   reactionMeta
-                    ? 'bg-[#D91E2A] border-[#D91E2A]'
+                    ? 'bg-[#1877F2] border-[#1877F2]'
                     : 'bg-black/55 border-white/15'
                 }`}
               >
@@ -281,7 +323,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
             <span
               className={`w-11 h-11 rounded-full flex items-center justify-center backdrop-blur-xs border transition-colors ${
                 isSaved
-                  ? 'bg-[#0B7A2C] border-[#0B7A2C]'
+                  ? 'bg-[#31A24C] border-[#31A24C]'
                   : 'bg-black/55 border-white/15'
               }`}
             >
@@ -334,15 +376,15 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
                 className="w-10 h-10 rounded-full object-cover border border-slate-200 group-hover:scale-105 transition-transform"
               />
               <div className="min-w-0">
-                <span className="font-semibold text-sm text-slate-900 group-hover:text-[#D91E2A] truncate block transition-colors">
+                <span className="font-semibold text-sm text-[#050505] group-hover:text-[#1877F2] truncate block transition-colors">
                   {currentReel.authorName}
                 </span>
-                <p className="text-xs text-slate-500 flex flex-wrap items-center gap-1.5">
+                <p className="text-xs text-[#65676B] flex flex-wrap items-center gap-1.5">
                   <span className="font-mono-tabular">{currentReel.authorSchoolId}</span> ·{' '}
                   <span>{currentReel.authorGrade}</span> ·{' '}
                   <span>{formatRelativeTime(currentReel.createdAt)}</span> ·{' '}
-                  <span className="inline-flex items-center gap-1 font-mono-tabular text-slate-700 font-semibold">
-                    <Eye className="w-3.5 h-3.5 text-slate-400" />
+                  <span className="inline-flex items-center gap-1 font-mono-tabular text-[#050505] font-semibold">
+                    <Eye className="w-3.5 h-3.5 text-[#65676B]" />
                     {currentReel.viewsCount || 0} views
                   </span>
                   {currentReel.isBoosted && (
@@ -362,11 +404,11 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
                 aria-label="Save reel"
                 className={`min-h-[38px] min-w-[38px] rounded-full border flex items-center justify-center transition-colors ${
                   isSaved
-                    ? 'border-[#0B7A2C] bg-emerald-50 text-[#0B7A2C]'
-                    : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                    ? 'border-[#1877F2] bg-[#E7F3FF] text-[#1877F2]'
+                    : 'border-[#E4E6EB] text-[#65676B] hover:bg-[#F0F2F5]'
                 }`}
               >
-                <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-[#0B7A2C]' : ''}`} />
+                <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-[#1877F2]' : ''}`} />
               </motion.button>
               <motion.button
                 type="button"
@@ -457,8 +499,16 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
                 onClick={() => void onReact(currentReel, currentReaction ? null : 'like')}
                 className={`w-full min-h-[42px] rounded-xl inline-flex items-center justify-center gap-2 text-sm font-semibold transition-colors ${
                   reactionMeta
-                    ? `${reactionMeta.colorClass} bg-red-50/70`
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    ? `${reactionMeta.colorClass} ${
+                        reactionMeta.id === 'love'
+                          ? 'bg-rose-50/80'
+                          : reactionMeta.id === 'clap'
+                            ? 'bg-emerald-50/80'
+                            : reactionMeta.id === 'haha' || reactionMeta.id === 'wow'
+                              ? 'bg-amber-50/80'
+                              : 'bg-[#E7F3FF]'
+                      }`
+                    : 'text-[#65676B] hover:bg-[#F0F2F5] hover:text-[#050505]'
                 }`}
               >
                 {reactionMeta ? (
@@ -480,7 +530,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
               type="button"
               whileTap={{ scale: 0.95 }}
               onClick={() => onOpenComments(currentReel)}
-              className="min-h-[42px] rounded-xl inline-flex items-center justify-center gap-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              className="min-h-[42px] rounded-xl inline-flex items-center justify-center gap-2 text-sm font-semibold text-[#65676B] hover:bg-[#F0F2F5] hover:text-[#050505]"
             >
               <MessageCircle className="w-4 h-4" />
               <span>Comment</span>
@@ -491,7 +541,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
               type="button"
               whileTap={{ scale: 0.95 }}
               onClick={() => onOpenShare(currentReel)}
-              className="min-h-[42px] rounded-xl inline-flex items-center justify-center gap-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              className="min-h-[42px] rounded-xl inline-flex items-center justify-center gap-2 text-sm font-semibold text-[#65676B] hover:bg-[#F0F2F5] hover:text-[#050505]"
             >
               <Share2 className="w-4 h-4" />
               <span>Share</span>
@@ -502,11 +552,11 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
 
         <aside className="col-span-4 fb-card p-4 space-y-3 sticky top-20">
           <div className="flex items-center justify-between">
-            <h2 className="font-display text-base font-bold text-slate-900">Up Next</h2>
+            <h2 className="font-display text-base font-bold text-[#050505]">Up Next</h2>
             <button
               type="button"
               onClick={onOpenCreateReel}
-              className="text-xs font-semibold text-[#D91E2A] hover:underline"
+              className="text-xs font-semibold text-[#1877F2] hover:underline"
             >
               + New Reel
             </button>
@@ -523,20 +573,20 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
                   onClick={() => selectIndex(idx)}
                   className={`relative w-full text-left p-3 rounded-xl border transition-colors flex items-start gap-3 ${
                     selected
-                      ? 'border-[#D91E2A] bg-red-50/45'
-                      : 'border-slate-200/80 bg-white hover:bg-slate-50'
+                      ? 'border-[#1877F2]/50 bg-[#E7F3FF]/60'
+                      : 'border-[#E4E6EB] bg-white hover:bg-[#F0F2F5]/60'
                   }`}
                 >
                   {selected && (
                     <motion.span
                       layoutId="active-reel-indicator"
                       transition={{ type: 'spring', stiffness: 400, damping: 28 }}
-                      className="absolute left-0 top-2.5 bottom-2.5 w-1 rounded-r-full bg-[#D91E2A]"
+                      className="absolute left-0 top-2.5 bottom-2.5 w-1 rounded-r-full bg-[#1877F2]"
                     />
                   )}
                   <span
                     className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                      selected ? 'bg-[#D91E2A] text-white' : 'bg-slate-900 text-white'
+                      selected ? 'bg-[#1877F2] text-white' : 'bg-[#F0F2F5] text-[#65676B]'
                     }`}
                   >
                     <Clapperboard className="w-4 h-4" />

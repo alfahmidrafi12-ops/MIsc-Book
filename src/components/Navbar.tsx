@@ -101,35 +101,38 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/90 shadow-[0_2px_10px_rgba(15,23,42,0.04)]">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-3 md:gap-6">
+      <header className="sticky top-0 z-30 glass-header border-b border-slate-200/80 shadow-[0_2px_12px_rgba(15,23,42,0.035)]">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-2 sm:gap-3 md:gap-6">
           {/* Zone 1: Brand + Facebook Search */}
-          <div className="flex items-center gap-2.5 min-w-0 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1 md:flex-initial">
             <motion.button
               type="button"
               whileTap={{ scale: 0.96 }}
               onClick={handleBrandClick}
-              className="flex items-center gap-2.5 whitespace-nowrap shrink-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D91E2A] rounded-xl"
+              className="flex items-center gap-2 sm:gap-2.5 min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1877F2] rounded-xl group"
             >
               <img
                 src={CAMPUS_LOGO_PATH}
                 alt="MISC Students Book"
                 referrerPolicy="no-referrer"
-                className="w-9 h-9 rounded-full object-cover border border-slate-200 shadow-xs"
+                className="w-9 h-9 rounded-xl object-cover shadow-xs shrink-0 group-hover:scale-105 transition-transform duration-300"
               />
-              <span className="font-display text-base sm:text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap">
+              <span className="font-display text-lg font-extrabold tracking-tight text-[#1877F2] sm:hidden whitespace-nowrap">
+                MISC Book
+              </span>
+              <span className="hidden sm:inline font-display text-lg font-extrabold tracking-tight text-[#1877F2] truncate">
                 MISC Students Book
               </span>
             </motion.button>
 
-            <div className="hidden xl:flex items-center relative w-60 ml-2">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
+            <div className="hidden xl:flex items-center relative w-64 ml-2">
+              <Search className="w-4 h-4 text-[#65676B] absolute left-3.5 pointer-events-none" />
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => onSearchChange(e.target.value)}
                 placeholder="Search MISC Students Book"
-                className="w-full h-9 pl-9 pr-3.5 rounded-full bg-[#F0F2F5] text-xs text-slate-900 placeholder:text-slate-500 transition-all focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#D91E2A]/25"
+                className="w-full h-9 pl-9 pr-3.5 rounded-full bg-[#F0F2F5] border border-transparent text-xs text-[#050505] placeholder:text-[#65676B] transition-all duration-200 focus:outline-none focus:bg-white focus:border-[#E4E6EB] focus:ring-2 focus:ring-[#1877F2]/20"
               />
             </div>
           </div>
@@ -143,14 +146,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                   key={item.id}
                   type="button"
                   onClick={() => onSelectTab(item.id)}
-                  className={`relative px-5 lg:px-7 inline-flex items-center justify-center gap-2 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors rounded-xl my-1 ${
+                  className={`relative px-5 lg:px-7 inline-flex items-center justify-center gap-2 text-sm font-semibold whitespace-nowrap shrink-0 transition-all duration-200 rounded-xl my-1.5 ${
                     isActive
-                      ? 'text-[#D91E2A]'
-                      : 'text-slate-500 hover:bg-[#F0F2F5] hover:text-slate-900'
+                      ? 'text-[#1877F2] bg-[#E7F3FF]/75'
+                      : 'text-[#65676B] hover:bg-[#F0F2F5] hover:text-[#050505]'
                   }`}
                 >
                   <motion.span
-                    animate={isActive ? { scale: 1.08 } : { scale: 1 }}
+                    animate={isActive ? { scale: 1.08, y: -0.5 } : { scale: 1, y: 0 }}
                     transition={{ type: 'spring', stiffness: 450, damping: 24 }}
                     className="inline-flex"
                   >
@@ -161,7 +164,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <motion.span
                       initial={{ scale: 0 }}
                       animate={{ scale: 1 }}
-                      className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#D91E2A] text-white text-[10px] font-bold font-mono-tabular inline-flex items-center justify-center"
+                      className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#E41E3F] text-white text-[10px] font-bold font-mono-tabular inline-flex items-center justify-center"
                     >
                       {item.badge}
                     </motion.span>
@@ -169,8 +172,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                   {isActive && (
                     <motion.span
                       layoutId="desktop-nav-underline"
-                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                      className="absolute -bottom-1 left-2 right-2 h-[3px] rounded-full bg-[#D91E2A]"
+                      transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+                      className="absolute -bottom-1.5 left-2 right-2 h-[3px] rounded-full bg-[#1877F2]"
                     />
                   )}
                 </button>
@@ -185,7 +188,11 @@ export const Navbar: React.FC<NavbarProps> = ({
               whileTap={{ scale: 0.92 }}
               onClick={() => setMobileSearchOpen((v) => !v)}
               aria-label="Toggle search"
-              className="xl:hidden w-9 h-9 rounded-full bg-[#F0F2F5] hover:bg-slate-200 text-slate-700 flex items-center justify-center transition-colors"
+              className={`xl:hidden w-10 h-10 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-colors ${
+                mobileSearchOpen
+                  ? 'bg-[#E7F3FF] text-[#1877F2]'
+                  : 'bg-[#E4E6EB]/85 hover:bg-[#D8DADF] text-[#050505]'
+              }`}
             >
               <Search className="w-4 h-4" />
             </motion.button>
@@ -196,10 +203,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               whileTap={{ scale: 0.95 }}
               onClick={onOpenCreate}
               aria-label="Create post"
-              className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 h-9 rounded-full bg-[#D91E2A] text-white text-xs sm:text-sm font-semibold hover:bg-[#B91520] shadow-xs transition-colors whitespace-nowrap shrink-0"
+              className="hidden md:inline-flex items-center justify-center gap-1.5 px-4 h-9 rounded-full bg-[#1877F2] text-white text-sm font-semibold hover:bg-[#166FE5] shadow-xs transition-colors whitespace-nowrap shrink-0"
             >
               <Plus className="w-4 h-4" />
-              <span className="hidden sm:inline">Create</span>
+              <span>Create</span>
             </motion.button>
 
             {isAdmin && onOpenAdmin && (
@@ -210,9 +217,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={onOpenAdmin}
                 aria-label="Open Admin Panel"
                 title="Open Admin Panel (Alt + Shift + A)"
-                className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 h-9 rounded-full bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 shadow-xs transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center justify-center gap-1.5 w-10 h-10 sm:w-auto sm:px-3 sm:h-9 rounded-full bg-[#E7F3FF] text-[#1877F2] hover:bg-[#1877F2] hover:text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
               >
-                <Shield className="w-4 h-4 text-[#D91E2A]" />
+                <Shield className="w-4 h-4" />
                 <span className="hidden sm:inline">Admin</span>
               </motion.button>
             )}
@@ -224,10 +231,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                 whileTap={{ scale: 0.92 }}
                 onClick={() => setNotifOpen((prev) => !prev)}
                 aria-label="Notifications"
-                className={`relative w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
+                className={`relative w-10 h-10 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-colors ${
                   notifOpen
-                    ? 'bg-red-50 text-[#D91E2A]'
-                    : 'bg-[#F0F2F5] hover:bg-slate-200 text-slate-800'
+                    ? 'bg-[#E7F3FF] text-[#1877F2]'
+                    : 'bg-[#E4E6EB]/85 hover:bg-[#D8DADF] text-[#050505]'
                 }`}
               >
                 <Bell className="w-4 h-4" />
@@ -236,7 +243,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     initial={{ scale: 0 }}
                     animate={{ scale: 1 }}
                     transition={{ type: 'spring', stiffness: 500, damping: 22 }}
-                    className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#D91E2A] text-white text-[10px] font-bold font-mono-tabular flex items-center justify-center border-2 border-white"
+                    className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#E41E3F] text-white text-[10px] font-bold font-mono-tabular flex items-center justify-center border-2 border-white"
                   >
                     {unreadCount > 9 ? '9+' : unreadCount}
                   </motion.span>
@@ -250,17 +257,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 6, scale: 0.96 }}
                     transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                    className="absolute right-0 mt-2 w-80 sm:w-96 bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden z-50 origin-top-right"
+                    className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-[60px] sm:top-full sm:mt-2 sm:w-96 bg-white border border-[#E4E6EB] rounded-2xl shadow-2xl overflow-hidden z-50 origin-top sm:origin-top-right"
                   >
-                    <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-                      <h3 className="font-display text-base font-bold text-slate-900">
+                    <div className="px-4 py-3 border-b border-[#E4E6EB] flex items-center justify-between">
+                      <h3 className="font-display text-base font-bold text-[#050505]">
                         Notifications
                       </h3>
                       {unreadCount > 0 && (
                         <button
                           type="button"
                           onClick={onMarkAllRead}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B7A2C] hover:underline"
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#1877F2] hover:underline"
                         >
                           <CheckCheck className="w-3.5 h-3.5" />
                           Mark all read
@@ -268,7 +275,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       )}
                     </div>
 
-                    <div className="max-h-96 overflow-y-auto divide-y divide-slate-100">
+                    <div className="max-h-[65vh] sm:max-h-96 overflow-y-auto divide-y divide-slate-100">
                       {notifications.length === 0 ? (
                         <div className="p-8 text-center text-xs text-slate-500">
                           You&apos;re all caught up. Likes, comments, shares, and friend requests
@@ -283,18 +290,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                               onNotificationClick(n);
                               setNotifOpen(false);
                             }}
-                            className={`w-full px-4 py-3 text-left flex items-start gap-3 hover:bg-slate-50 transition-colors ${
-                              n.read ? 'bg-white' : 'bg-red-50/40'
+                            className={`w-full px-4 py-3 text-left flex items-start gap-3 hover:bg-[#F0F2F5]/60 transition-colors ${
+                              n.read ? 'bg-white' : 'bg-[#E7F3FF]/50'
                             }`}
                           >
                             <AssetImage
                               src={n.actorAvatarUrl}
                               alt={n.actorName}
-                              className="w-10 h-10 rounded-full object-cover border border-slate-200 shrink-0"
+                              className="w-10 h-10 rounded-full object-cover border border-[#E4E6EB] shrink-0"
                             />
                             <div className="min-w-0 flex-1">
-                              <p className="text-xs text-slate-800 leading-snug">
-                                <strong className="font-semibold text-slate-900">
+                              <p className="text-xs text-[#050505] leading-snug">
+                                <strong className="font-semibold text-[#050505]">
                                   {n.actorName}
                                 </strong>{' '}
                                 {n.type === 'like'
@@ -308,16 +315,16 @@ export const Navbar: React.FC<NavbarProps> = ({
                                         : 'accepted your friend request'}
                               </p>
                               {n.previewText && (
-                                <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                                <p className="text-[11px] text-[#65676B] truncate mt-0.5">
                                   {n.previewText}
                                 </p>
                               )}
-                              <p className="text-[11px] font-medium text-[#D91E2A] mt-0.5">
+                              <p className="text-[11px] font-medium text-[#1877F2] mt-0.5">
                                 {formatRelativeTime(n.createdAt)}
                               </p>
                             </div>
                             {!n.read && (
-                              <span className="w-2.5 h-2.5 rounded-full bg-[#D91E2A] mt-1.5 shrink-0" />
+                              <span className="w-2.5 h-2.5 rounded-full bg-[#1877F2] mt-1.5 shrink-0" />
                             )}
                           </button>
                         ))
@@ -333,8 +340,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               whileTap={{ scale: 0.92 }}
               onClick={onOpenMyProfile}
               aria-label="Open your profile"
-              className={`w-9 h-9 rounded-full overflow-hidden border-2 bg-slate-100 shrink-0 transition-colors ${
-                activeTab === 'profile' ? 'border-[#D91E2A]' : 'border-slate-200'
+              className={`w-10 h-10 sm:w-9 sm:h-9 rounded-full overflow-hidden border-2 bg-slate-100 shrink-0 transition-colors ${
+                activeTab === 'profile' ? 'border-[#1877F2]' : 'border-[#E4E6EB]'
               }`}
             >
               <AssetImage
@@ -354,7 +361,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               animate={{ height: 'auto', opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
               transition={{ duration: 0.18 }}
-              className="xl:hidden overflow-hidden border-t border-slate-100 bg-white"
+              className="xl:hidden overflow-hidden border-t border-[#E4E6EB] bg-white"
             >
               <div className="px-3 pb-2.5 pt-2">
                 <input
@@ -363,7 +370,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   value={searchQuery}
                   onChange={(e) => onSearchChange(e.target.value)}
                   placeholder="Search students, posts, or School ID..."
-                  className="w-full h-9 px-3.5 rounded-full bg-[#F0F2F5] text-sm text-slate-900 focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#D91E2A]/20"
+                  className="w-full h-9 px-3.5 rounded-full bg-[#F0F2F5] text-sm text-[#050505] placeholder:text-[#65676B] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#1877F2]/25"
                 />
               </div>
             </motion.div>
@@ -374,39 +381,64 @@ export const Navbar: React.FC<NavbarProps> = ({
       {/* Mobile Fixed Thumb-Zone Bottom Tab Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-2px_12px_rgba(15,23,42,0.07)]"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 glass-header border-t border-[#E4E6EB] shadow-[0_-4px_20px_rgba(0,0,0,0.06)] pb-safe"
       >
-        <div className="grid grid-cols-5 items-center h-14 px-1">
+        <div className="grid grid-cols-5 items-center h-[58px] px-1">
           <button
             type="button"
             onClick={() => onSelectTab('feed')}
-            className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors ${
-              activeTab === 'feed' ? 'text-[#D91E2A]' : 'text-slate-500'
+            className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors ${
+              activeTab === 'feed' ? 'text-[#1877F2]' : 'text-[#65676B]'
             }`}
           >
-            <Home className="w-5 h-5" />
+            {activeTab === 'feed' && (
+              <motion.span
+                layoutId="mobile-nav-indicator"
+                transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+                className="absolute top-0 inset-x-4 h-[2.5px] rounded-full bg-[#1877F2]"
+              />
+            )}
+            <motion.span
+              animate={activeTab === 'feed' ? { y: -1, scale: 1.08 } : { y: 0, scale: 1 }}
+              transition={{ type: 'spring', stiffness: 450, damping: 24 }}
+            >
+              <Home className="w-5 h-5" />
+            </motion.span>
             <span className="text-[10px] font-semibold">Feed</span>
           </button>
 
           <button
             type="button"
             onClick={() => onSelectTab('reels')}
-            className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors ${
-              activeTab === 'reels' ? 'text-[#D91E2A]' : 'text-slate-500'
+            className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors ${
+              activeTab === 'reels' ? 'text-[#1877F2]' : 'text-[#65676B]'
             }`}
           >
-            <Clapperboard className="w-5 h-5" />
+            {activeTab === 'reels' && (
+              <motion.span
+                layoutId="mobile-nav-indicator"
+                transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+                className="absolute top-0 inset-x-4 h-[2.5px] rounded-full bg-[#1877F2]"
+              />
+            )}
+            <motion.span
+              animate={activeTab === 'reels' ? { y: -1, scale: 1.08 } : { y: 0, scale: 1 }}
+              transition={{ type: 'spring', stiffness: 450, damping: 24 }}
+            >
+              <Clapperboard className="w-5 h-5" />
+            </motion.span>
             <span className="text-[10px] font-semibold">Reels</span>
           </button>
 
           <motion.button
             type="button"
+            whileHover={{ scale: 1.06 }}
             whileTap={{ scale: 0.9 }}
             onClick={onOpenCreate}
             aria-label="Create post or reel"
             className="min-h-[44px] flex items-center justify-center"
           >
-            <span className="w-10 h-10 rounded-full bg-[#D91E2A] text-white flex items-center justify-center shadow-md">
+            <span className="w-10 h-10 rounded-full bg-gradient-to-tr from-[#1877F2] to-[#3B82F6] text-white flex items-center justify-center shadow-[0_4px_12px_rgba(24,119,242,0.35)]">
               <Plus className="w-5 h-5" />
             </span>
           </motion.button>
@@ -415,13 +447,25 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             onClick={() => onSelectTab('friends')}
             className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors ${
-              activeTab === 'friends' ? 'text-[#D91E2A]' : 'text-slate-500'
+              activeTab === 'friends' ? 'text-[#1877F2]' : 'text-[#65676B]'
             }`}
           >
-            <Users className="w-5 h-5" />
+            {activeTab === 'friends' && (
+              <motion.span
+                layoutId="mobile-nav-indicator"
+                transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+                className="absolute top-0 inset-x-4 h-[2.5px] rounded-full bg-[#1877F2]"
+              />
+            )}
+            <motion.span
+              animate={activeTab === 'friends' ? { y: -1, scale: 1.08 } : { y: 0, scale: 1 }}
+              transition={{ type: 'spring', stiffness: 450, damping: 24 }}
+            >
+              <Users className="w-5 h-5" />
+            </motion.span>
             <span className="text-[10px] font-semibold">Friends</span>
             {pendingRequestsCount > 0 && (
-              <span className="absolute top-1 right-3 min-w-[16px] h-[16px] px-1 rounded-full bg-[#D91E2A] text-white text-[9px] font-bold flex items-center justify-center">
+              <span className="absolute top-1 right-3 min-w-[16px] h-[16px] px-1 rounded-full bg-[#E41E3F] text-white text-[9px] font-bold flex items-center justify-center">
                 {pendingRequestsCount}
               </span>
             )}
@@ -430,11 +474,23 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={onOpenMyProfile}
-            className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors ${
-              activeTab === 'profile' ? 'text-[#D91E2A]' : 'text-slate-500'
+            className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 transition-colors ${
+              activeTab === 'profile' ? 'text-[#1877F2]' : 'text-[#65676B]'
             }`}
           >
-            <User className="w-5 h-5" />
+            {activeTab === 'profile' && (
+              <motion.span
+                layoutId="mobile-nav-indicator"
+                transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+                className="absolute top-0 inset-x-4 h-[2.5px] rounded-full bg-[#1877F2]"
+              />
+            )}
+            <motion.span
+              animate={activeTab === 'profile' ? { y: -1, scale: 1.08 } : { y: 0, scale: 1 }}
+              transition={{ type: 'spring', stiffness: 450, damping: 24 }}
+            >
+              <User className="w-5 h-5" />
+            </motion.span>
             <span className="text-[10px] font-semibold">Profile</span>
           </button>
         </div>
