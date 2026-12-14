@@ -1,6 +1,6 @@
 export type PostKind = 'photo' | 'reel' | 'icon' | 'text';
 export type VideoSourceType = 'upload' | 'youtube' | 'link' | 'none';
-export type ActiveTab = 'feed' | 'reels' | 'friends' | 'saved' | 'profile';
+export type ActiveTab = 'feed' | 'reels' | 'friends' | 'messages' | 'saved' | 'profile';
 export type ReactionType = 'like' | 'love' | 'haha' | 'wow' | 'clap';
 export type AnnouncementPriority = 'info' | 'event' | 'urgent';
 
@@ -54,6 +54,8 @@ export const SCHEMA_LIMITS = {
   maxInlineDataUrlLength: 550000,
   announcementTitleMax: 100,
   announcementMessageMax: 600,
+  chatMessageMin: 1,
+  chatMessageMax: 1000,
 } as const;
 
 export interface StudentProfile {
@@ -126,10 +128,33 @@ export interface StudentNotification {
   actorUid: string;
   actorName: string;
   actorAvatarUrl: string;
-  type: 'like' | 'comment' | 'share' | 'friend_request' | 'friend_accept';
+  type: 'like' | 'comment' | 'share' | 'friend_request' | 'friend_accept' | 'message';
   postId: string;
   previewText: string;
   read: boolean;
+  createdAt: unknown;
+}
+
+export interface ChatThread {
+  id: string;
+  users: [string, string];
+  lastMessageId: string;
+  lastMessageText: string;
+  lastMessageSenderUid: string;
+  lastMessageAt: unknown;
+  unreadByUid: string;
+  unreadCount: number;
+  createdAt: unknown;
+  updatedAt: unknown;
+}
+
+export interface ChatMessage {
+  id: string;
+  chatId: string;
+  users: [string, string];
+  senderUid: string;
+  recipientUid: string;
+  text: string;
   createdAt: unknown;
 }
 

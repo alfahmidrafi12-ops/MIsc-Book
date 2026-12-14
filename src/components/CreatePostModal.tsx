@@ -19,9 +19,10 @@ import {
 } from '../types/campus';
 import {
   compressImageFile,
+  isValidVideoFile,
   parseVideoUrl,
+  uploadCampusReelVideo,
   uploadImageAsset,
-  uploadUnlimitedVideoFile,
 } from '../lib/mediaPipeline';
 import { createCampusPost } from '../lib/campusService';
 
@@ -85,11 +86,12 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     setError(null);
-    if (!file.type.startsWith('video/')) {
+    if (!isValidVideoFile(file)) {
       setError('Please choose a valid video file (MP4, WebM, MOV, MKV, or OGG).');
       e.target.value = '';
       return;
     }
+    if (videoPreviewUrl) URL.revokeObjectURL(videoPreviewUrl);
     setVideoFile(file);
     setVideoPreviewUrl(URL.createObjectURL(file));
     e.target.value = '';
@@ -124,16 +126,26 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
             throw new Error('Please choose a video file or switch to Video Link.');
           }
           setUploadProgress(1);
-          const streamUrl = await uploadUnlimitedVideoFile(videoFile, (pct) => {
+          const result = await uploadCampusReelVideo(student.uid, videoFile, (pct) => {
             setUploadProgress(pct);
           });
-          await createCampusPost(student, {
-            kind: 'reel',
-            caption,
-            feeling,
-            externalVideoUrl: streamUrl,
-            videoSourceType: 'link',
-          });
+          if (result.mode === 'server') {
+            await createCampusPost(student, {
+              kind: 'reel',
+              caption,
+              feeling,
+              externalVideoUrl: result.streamUrl,
+              videoSourceType: 'link',
+            });
+          } else {
+            await createCampusPost(student, {
+              kind: 'reel',
+              caption,
+              feeling,
+              mediaAssetId: result.mediaAssetId,
+              videoSourceType: 'upload',
+            });
+          }
           setUploadProgress(null);
         } else {
           const parsed = parseVideoUrl(externalVideoUrl);
@@ -166,6 +178,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
       resetForm();
       onClose();
     } catch (err) {
+      setUploadProgress(null);
       setError(err instanceof Error ? err.message : 'Unable to publish right now.');
     } finally {
       setSubmitting(false);

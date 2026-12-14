@@ -3,23 +3,27 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   Bell,
   Bookmark,
+  Check,
   CheckCheck,
   Clapperboard,
   Home,
+  MessageCircle,
   Plus,
   Search,
-  Shield,
   User,
   Users,
+  X,
 } from 'lucide-react';
 import {
   ActiveTab,
   CAMPUS_LOGO_PATH,
+  Friendship,
   StudentNotification,
   StudentProfile,
 } from '../types/campus';
 import { formatRelativeTime } from '../lib/campusService';
 import { AssetImage } from './AssetImage';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface NavbarProps {
   activeTab: ActiveTab;
@@ -32,6 +36,10 @@ interface NavbarProps {
   searchQuery: string;
   onSearchChange: (q: string) => void;
   pendingRequestsCount: number;
+  unreadMessagesCount?: number;
+  friendships?: Friendship[];
+  onAcceptFriendRequest?: (friendship: Friendship) => Promise<void>;
+  onDeclineFriendRequest?: (pairId: string) => Promise<void>;
   notifications: StudentNotification[];
   onNotificationClick: (notif: StudentNotification) => void;
   onMarkAllRead: () => void;
@@ -48,12 +56,17 @@ export const Navbar: React.FC<NavbarProps> = ({
   searchQuery,
   onSearchChange,
   pendingRequestsCount,
+  unreadMessagesCount = 0,
+  friendships = [],
+  onAcceptFriendRequest,
+  onDeclineFriendRequest,
   notifications,
   onNotificationClick,
   onMarkAllRead,
 }) => {
   const [notifOpen, setNotifOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [busyNotifPairId, setBusyNotifPairId] = useState<string | null>(null);
   const notifRef = useRef<HTMLDivElement>(null);
   const logoTapRef = useRef<{ count: number; lastAt: number }>({ count: 0, lastAt: 0 });
 
@@ -63,7 +76,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     onSelectTab('feed');
     if (!onOpenAdmin) return;
     const now = Date.now();
-    const nextCount = now - logoTapRef.current.lastAt < 800 ? logoTapRef.current.count + 1 : 1;
+    const nextCount = now - logoTapRef.current.lastAt < 1200 ? logoTapRef.current.count + 1 : 1;
     if (nextCount >= 3) {
       logoTapRef.current = { count: 0, lastAt: 0 };
       onOpenAdmin();
@@ -83,7 +96,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   }, []);
 
   const navItems: {
-    id: Exclude<ActiveTab, 'profile'>;
+    id: Exclude<ActiveTab, 'profile' | 'messages'>;
     label: string;
     icon: React.ReactNode;
     badge?: number;
@@ -209,20 +222,33 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span>Create</span>
             </motion.button>
 
-            {isAdmin && onOpenAdmin && (
-              <motion.button
-                type="button"
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={onOpenAdmin}
-                aria-label="Open Admin Panel"
-                title="Open Admin Panel (Alt + Shift + A)"
-                className="inline-flex items-center justify-center gap-1.5 w-10 h-10 sm:w-auto sm:px-3 sm:h-9 rounded-full bg-[#E7F3FF] text-[#1877F2] hover:bg-[#1877F2] hover:text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
-              >
-                <Shield className="w-4 h-4" />
-                <span className="hidden sm:inline">Admin</span>
-              </motion.button>
-            )}
+            <PWAInstallButton variant="compact" className="hidden sm:inline-flex" />
+
+            {/* Messenger Direct Chats */}
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.92 }}
+              onClick={() => onSelectTab('messages')}
+              aria-label="Messages"
+              title="Messages"
+              className={`relative w-10 h-10 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-colors shrink-0 ${
+                activeTab === 'messages'
+                  ? 'bg-[#E7F3FF] text-[#1877F2]'
+                  : 'bg-[#E4E6EB]/85 hover:bg-[#D8DADF] text-[#050505]'
+              }`}
+            >
+              <MessageCircle className="w-4 h-4" />
+              {unreadMessagesCount > 0 && (
+                <motion.span
+                  initial={{ scale: 0 }}
+                  animate={{ scale: 1 }}
+                  transition={{ type: 'spring', stiffness: 500, damping: 22 }}
+                  className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#E41E3F] text-white text-[10px] font-bold font-mono-tabular flex items-center justify-center border-2 border-white"
+                >
+                  {unreadMessagesCount > 9 ? '9+' : unreadMessagesCount}
+                </motion.span>
+              )}
+            </motion.button>
 
             {/* Notifications Bell */}
             <div className="relative" ref={notifRef}>
@@ -282,52 +308,119 @@ export const Navbar: React.FC<NavbarProps> = ({
                           appear here.
                         </div>
                       ) : (
-                        notifications.map((n) => (
-                          <button
-                            key={n.id}
-                            type="button"
-                            onClick={() => {
-                              onNotificationClick(n);
-                              setNotifOpen(false);
-                            }}
-                            className={`w-full px-4 py-3 text-left flex items-start gap-3 hover:bg-[#F0F2F5]/60 transition-colors ${
-                              n.read ? 'bg-white' : 'bg-[#E7F3FF]/50'
-                            }`}
-                          >
-                            <AssetImage
-                              src={n.actorAvatarUrl}
-                              alt={n.actorName}
-                              className="w-10 h-10 rounded-full object-cover border border-[#E4E6EB] shrink-0"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <p className="text-xs text-[#050505] leading-snug">
-                                <strong className="font-semibold text-[#050505]">
-                                  {n.actorName}
-                                </strong>{' '}
-                                {n.type === 'like'
-                                  ? 'reacted to your post'
-                                  : n.type === 'comment'
-                                    ? 'commented on your post'
-                                    : n.type === 'share'
-                                      ? 'shared your post'
-                                      : n.type === 'friend_request'
-                                        ? 'sent you a friend request'
-                                        : 'accepted your friend request'}
-                              </p>
-                              {n.previewText && (
-                                <p className="text-[11px] text-[#65676B] truncate mt-0.5">
-                                  {n.previewText}
+                        notifications.map((n) => {
+                          const pendingFriendship =
+                            n.type === 'friend_request'
+                              ? friendships.find(
+                                  (f) =>
+                                    f.status === 'pending' &&
+                                    f.recipientUid === student.uid &&
+                                    f.requesterUid === n.actorUid
+                                )
+                              : undefined;
+                          const isBusy =
+                            pendingFriendship && busyNotifPairId === pendingFriendship.id;
+
+                          return (
+                            <div
+                              key={n.id}
+                              role="button"
+                              tabIndex={0}
+                              onClick={() => {
+                                onNotificationClick(n);
+                                setNotifOpen(false);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  onNotificationClick(n);
+                                  setNotifOpen(false);
+                                }
+                              }}
+                              className={`w-full px-4 py-3 text-left flex items-start gap-3 hover:bg-[#F0F2F5]/60 transition-colors cursor-pointer ${
+                                n.read ? 'bg-white' : 'bg-[#E7F3FF]/50'
+                              }`}
+                            >
+                              <AssetImage
+                                src={n.actorAvatarUrl}
+                                alt={n.actorName}
+                                className="w-10 h-10 rounded-full object-cover border border-[#E4E6EB] shrink-0"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <p className="text-xs text-[#050505] leading-snug">
+                                  <strong className="font-semibold text-[#050505]">
+                                    {n.actorName}
+                                  </strong>{' '}
+                                  {n.type === 'like'
+                                    ? 'reacted to your post'
+                                    : n.type === 'comment'
+                                      ? 'commented on your post'
+                                      : n.type === 'share'
+                                        ? 'shared your post'
+                                        : n.type === 'friend_request'
+                                          ? 'sent you a friend request'
+                                          : n.type === 'message'
+                                            ? 'sent you a message'
+                                            : 'accepted your friend request'}
                                 </p>
+                                {n.previewText && (
+                                  <p className="text-[11px] text-[#65676B] truncate mt-0.5">
+                                    {n.previewText}
+                                  </p>
+                                )}
+                                <p className="text-[11px] font-medium text-[#1877F2] mt-0.5">
+                                  {formatRelativeTime(n.createdAt)}
+                                </p>
+
+                                {pendingFriendship &&
+                                  onAcceptFriendRequest &&
+                                  onDeclineFriendRequest && (
+                                    <div
+                                      className="mt-2 flex items-center gap-2"
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={async () => {
+                                          setBusyNotifPairId(pendingFriendship.id);
+                                          try {
+                                            await onAcceptFriendRequest(pendingFriendship);
+                                            if (!n.read) onNotificationClick(n);
+                                          } finally {
+                                            setBusyNotifPairId(null);
+                                          }
+                                        }}
+                                        className="h-8 px-3 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-50"
+                                      >
+                                        <Check className="w-3.5 h-3.5" />
+                                        Confirm
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={async () => {
+                                          setBusyNotifPairId(pendingFriendship.id);
+                                          try {
+                                            await onDeclineFriendRequest(pendingFriendship.id);
+                                          } finally {
+                                            setBusyNotifPairId(null);
+                                          }
+                                        }}
+                                        className="h-8 px-3 rounded-lg bg-[#E4E6EB] hover:bg-[#D8DADF] text-[#050505] text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-50"
+                                      >
+                                        <X className="w-3.5 h-3.5" />
+                                        Delete
+                                      </button>
+                                    </div>
+                                  )}
+                              </div>
+                              {!n.read && (
+                                <span className="w-2.5 h-2.5 rounded-full bg-[#1877F2] mt-1.5 shrink-0" />
                               )}
-                              <p className="text-[11px] font-medium text-[#1877F2] mt-0.5">
-                                {formatRelativeTime(n.createdAt)}
-                              </p>
                             </div>
-                            {!n.read && (
-                              <span className="w-2.5 h-2.5 rounded-full bg-[#1877F2] mt-1.5 shrink-0" />
-                            )}
-                          </button>
-                        ))
+                          );
+                        })
                       )}
                     </div>
                   </motion.div>

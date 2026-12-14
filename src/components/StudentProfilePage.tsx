@@ -10,6 +10,7 @@ import {
   IdCard,
   Loader2,
   LogOut,
+  MessageCircle,
   Pencil,
   UserCheck,
   UserMinus,
@@ -30,12 +31,14 @@ import { compressImageFile, uploadImageAsset } from '../lib/mediaPipeline';
 import { AssetImage } from './AssetImage';
 import { PostCard } from './PostCard';
 import { MediaRenderer } from './MediaRenderer';
+import { PWAInstallButton } from './PWAInstallButton';
 
 type ProfileSubTab = 'posts' | 'photos' | 'reels' | 'friends';
 
 interface StudentProfilePageProps {
   profile: StudentProfile;
   currentUid: string;
+  isAdmin?: boolean;
   studentPosts: CampusPost[];
   allStudents: StudentProfile[];
   friendships: Friendship[];
@@ -56,11 +59,13 @@ interface StudentProfilePageProps {
   onSendFriendRequest: (targetUid: string) => Promise<void>;
   onAcceptFriendRequest: (friendship: Friendship) => Promise<void>;
   onRemoveFriendship: (pairId: string) => Promise<void>;
+  onMessageStudent?: (student: StudentProfile) => void;
 }
 
 export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
   profile,
   currentUid,
+  isAdmin = false,
   studentPosts,
   allStudents,
   friendships,
@@ -81,6 +86,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
   onSendFriendRequest,
   onAcceptFriendRequest,
   onRemoveFriendship,
+  onMessageStudent,
 }) => {
   const isOwnProfile = profile.uid === currentUid;
   const [subTab, setSubTab] = useState<ProfileSubTab>('posts');
@@ -355,16 +361,29 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   Add Friend
                 </motion.button>
               ) : friendship.status === 'accepted' ? (
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.96 }}
-                  disabled={friendBusy}
-                  onClick={() => void runFriendAction(() => onRemoveFriendship(friendship.id))}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#E7F3FF] text-[#1877F2] hover:bg-rose-50 hover:text-[#E41E3F] text-sm font-semibold transition-colors"
-                >
-                  <UserCheck className="w-4 h-4" />
-                  Friends
-                </motion.button>
+                <>
+                  {onMessageStudent && (
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.96 }}
+                      onClick={() => onMessageStudent(profile)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1877F2] hover:bg-[#166FE5] text-white text-sm font-semibold transition-colors shadow-xs"
+                    >
+                      <MessageCircle className="w-4 h-4" />
+                      Message
+                    </motion.button>
+                  )}
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.96 }}
+                    disabled={friendBusy}
+                    onClick={() => void runFriendAction(() => onRemoveFriendship(friendship.id))}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#E7F3FF] text-[#1877F2] hover:bg-rose-50 hover:text-[#E41E3F] text-sm font-semibold transition-colors"
+                  >
+                    <UserCheck className="w-4 h-4" />
+                    Friends
+                  </motion.button>
+                </>
               ) : friendship.recipientUid === profile.uid ? (
                 <motion.button
                   type="button"
@@ -562,6 +581,11 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
               </div>
             </div>
           )}
+          {isOwnProfile && (
+            <div className="px-3 sm:px-0 empty:hidden">
+              <PWAInstallButton variant="card" />
+            </div>
+          )}
         </aside>
 
         {/* Right Timeline / Tab Content Column */}
@@ -569,7 +593,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           {subTab === 'posts' && (
             <>
               {isOwnProfile && (
-                <div className="bg-white sm:rounded-2xl border-y sm:border border-slate-200/90 p-4 shadow-xs flex items-center gap-3">
+                <div className="fb-feed-card p-4 flex items-center gap-3">
                   <AssetImage
                     src={profile.avatarUrl}
                     alt={profile.fullName}
@@ -597,6 +621,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                       post={post}
                       index={idx}
                       currentUid={currentUid}
+                      isAdmin={isAdmin}
                       userReaction={userReactions[post.id]}
                       isSaved={savedPostIds.has(post.id)}
                       onReact={onReact}
@@ -659,6 +684,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     key={post.id}
                     post={post}
                     currentUid={currentUid}
+                    isAdmin={isAdmin}
                     userReaction={userReactions[post.id]}
                     isSaved={savedPostIds.has(post.id)}
                     onReact={onReact}
@@ -688,24 +714,39 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {acceptedFriends.map((f) => (
-                    <button
+                    <div
                       key={f.uid}
-                      type="button"
-                      onClick={() => onOpenAuthor(f.uid)}
-                      className="p-3 rounded-xl border border-slate-200 hover:bg-slate-50 flex items-center gap-3 text-left transition-colors"
+                      className="p-3 rounded-xl border border-slate-200 hover:bg-slate-50 flex items-center justify-between gap-2.5 transition-colors"
                     >
-                      <AssetImage
-                        src={f.avatarUrl}
-                        alt={f.fullName}
-                        className="w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0"
-                      />
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-slate-900 truncate">{f.fullName}</p>
-                        <p className="text-xs text-slate-500 truncate">
-                          <span className="font-mono-tabular">{f.schoolId}</span> · {f.gradeClass}
-                        </p>
-                      </div>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenAuthor(f.uid)}
+                        className="flex items-center gap-3 min-w-0 text-left flex-1"
+                      >
+                        <AssetImage
+                          src={f.avatarUrl}
+                          alt={f.fullName}
+                          className="w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-slate-900 truncate">{f.fullName}</p>
+                          <p className="text-xs text-slate-500 truncate">
+                            <span className="font-mono-tabular">{f.schoolId}</span> · {f.gradeClass}
+                          </p>
+                        </div>
+                      </button>
+                      {onMessageStudent && (
+                        <button
+                          type="button"
+                          onClick={() => onMessageStudent(f)}
+                          aria-label={`Message ${f.fullName}`}
+                          className="h-9 px-3 rounded-lg bg-[#E7F3FF] text-[#1877F2] hover:bg-[#1877F2] hover:text-white text-xs font-semibold inline-flex items-center gap-1 shrink-0 transition-colors"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span>Message</span>
+                        </button>
+                      )}
+                    </div>
                   ))}
                 </div>
               )}

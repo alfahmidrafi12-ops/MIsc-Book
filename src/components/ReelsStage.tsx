@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Bookmark,
+  Check,
   ChevronDown,
   ChevronUp,
   Clapperboard,
@@ -10,6 +11,8 @@ import {
   Plus,
   Share2,
   ThumbsUp,
+  Trash2,
+  X,
   Zap,
 } from 'lucide-react';
 import { CampusPost, REACTION_OPTIONS, ReactionType } from '../types/campus';
@@ -19,12 +22,15 @@ import { MediaRenderer } from './MediaRenderer';
 
 interface ReelsStageProps {
   reels: CampusPost[];
+  currentUid?: string;
+  isAdmin?: boolean;
   userReactions: Record<string, ReactionType>;
   savedPostIds: Set<string>;
   onReact: (post: CampusPost, nextReaction: ReactionType | null) => Promise<void>;
   onToggleSave: (postId: string) => Promise<void>;
   onOpenComments: (post: CampusPost) => void;
   onOpenShare: (post: CampusPost) => void;
+  onDeleteReel?: (post: CampusPost) => Promise<void>;
   onOpenCreateReel: () => void;
   onOpenAuthor: (uid: string) => void;
   onViewReel?: (postId: string) => void;
@@ -32,12 +38,15 @@ interface ReelsStageProps {
 
 export const ReelsStage: React.FC<ReelsStageProps> = ({
   reels,
+  currentUid,
+  isAdmin = false,
   userReactions,
   savedPostIds,
   onReact,
   onToggleSave,
   onOpenComments,
   onOpenShare,
+  onDeleteReel,
   onOpenCreateReel,
   onOpenAuthor,
   onViewReel,
@@ -46,6 +55,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
   const [direction, setDirection] = useState<1 | -1>(1);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [desktopPickerOpen, setDesktopPickerOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const touchStartYRef = useRef<number | null>(null);
   const reelLongPressRef = useRef<number | null>(null);
 
@@ -55,6 +65,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
     }
     setPickerOpen(false);
     setDesktopPickerOpen(false);
+    setConfirmDelete(false);
   }, [reels.length, activeIndex]);
 
   useEffect(() => {
@@ -117,6 +128,8 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
     ? REACTION_OPTIONS.find((r) => r.id === currentReaction)
     : undefined;
   const isSaved = savedPostIds.has(currentReel.id);
+  const canDeleteCurrentReel =
+    Boolean(onDeleteReel) && (isAdmin || (Boolean(currentUid) && currentReel.authorUid === currentUid));
 
   const goPrev = () => {
     setDirection(-1);
@@ -330,6 +343,44 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
               <Bookmark className={`w-5 h-5 ${isSaved ? 'fill-white' : ''}`} />
             </span>
           </motion.button>
+
+          {canDeleteCurrentReel && onDeleteReel && (
+            !confirmDelete ? (
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.88 }}
+                onClick={() => setConfirmDelete(true)}
+                aria-label="Delete reel"
+                className="flex flex-col items-center gap-0.5 text-white min-w-[44px]"
+              >
+                <span className="w-11 h-11 rounded-full bg-black/55 border border-white/15 hover:bg-rose-600/80 flex items-center justify-center backdrop-blur-xs transition-colors">
+                  <Trash2 className="w-5 h-5" />
+                </span>
+              </motion.button>
+            ) : (
+              <div className="flex flex-col gap-1.5 bg-black/80 border border-rose-400/50 rounded-2xl p-1.5 backdrop-blur-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmDelete(false);
+                    void onDeleteReel(currentReel);
+                  }}
+                  aria-label="Confirm delete reel"
+                  className="w-9 h-9 rounded-full bg-[#E41E3F] text-white flex items-center justify-center"
+                >
+                  <Check className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(false)}
+                  aria-label="Cancel delete reel"
+                  className="w-9 h-9 rounded-full bg-white/15 text-white flex items-center justify-center"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )
+          )}
         </div>
 
         {/* Bottom Author & Caption Scrim */}
@@ -397,6 +448,44 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
             </button>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              {canDeleteCurrentReel && onDeleteReel && (
+                !confirmDelete ? (
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.9 }}
+                    onClick={() => setConfirmDelete(true)}
+                    aria-label="Delete reel"
+                    title="Delete reel"
+                    className="min-h-[38px] px-3 rounded-full border border-rose-200 bg-rose-50 text-[#E41E3F] hover:bg-rose-100 inline-flex items-center gap-1 text-xs font-semibold transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Delete
+                  </motion.button>
+                ) : (
+                  <div className="flex items-center gap-1 bg-rose-50 border border-rose-200 rounded-full px-2.5 py-1">
+                    <span className="text-xs font-semibold text-[#E41E3F]">Delete?</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmDelete(false);
+                        void onDeleteReel(currentReel);
+                      }}
+                      aria-label="Confirm delete reel"
+                      className="p-1 rounded-full text-[#E41E3F] hover:bg-rose-100"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(false)}
+                      aria-label="Cancel delete reel"
+                      className="p-1 rounded-full text-[#65676B] hover:bg-[#E4E6EB]"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )
+              )}
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.9 }}

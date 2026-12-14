@@ -1,6 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import { Check, Search, UserCheck, UserMinus, UserPlus, Users, X } from 'lucide-react';
+import {
+  Check,
+  MessageCircle,
+  Search,
+  UserCheck,
+  UserMinus,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react';
 import { Friendship, StudentProfile } from '../types/campus';
 import { getFriendshipPairId } from '../lib/campusService';
 import { AssetImage } from './AssetImage';
@@ -13,6 +22,7 @@ interface StudentDirectoryViewProps {
   friendships: Friendship[];
   loading: boolean;
   onSelectStudent: (student: StudentProfile) => void;
+  onMessageStudent: (student: StudentProfile) => void;
   onSendRequest: (targetUid: string) => Promise<void>;
   onAcceptRequest: (friendship: Friendship) => Promise<void>;
   onRemoveFriendship: (pairId: string) => Promise<void>;
@@ -24,6 +34,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
   friendships,
   loading,
   onSelectStudent,
+  onMessageStudent,
   onSendRequest,
   onAcceptRequest,
   onRemoveFriendship,
@@ -143,7 +154,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setSubTab(tab.id)}
-                className={`relative px-2 sm:px-4 min-h-[38px] rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap inline-flex items-center justify-center gap-1.5 transition-colors ${
+                className={`relative px-2 sm:px-4 min-h-[42px] sm:min-h-[38px] rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap inline-flex items-center justify-center gap-1.5 transition-colors ${
                   active ? 'text-[#1877F2]' : 'text-[#65676B] hover:bg-[#F0F2F5] hover:text-[#050505]'
                 }`}
               >
@@ -292,11 +303,14 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                       onClick={() => onSelectStudent(friend)}
                       className="flex items-center gap-3 min-w-0 text-left flex-1 group"
                     >
-                      <AssetImage
-                        src={friend.avatarUrl}
-                        alt={friend.fullName}
-                        className="w-12 h-12 rounded-full object-cover border border-[#E4E6EB] shrink-0 group-hover:scale-105 transition-transform"
-                      />
+                      <div className="relative shrink-0">
+                        <AssetImage
+                          src={friend.avatarUrl}
+                          alt={friend.fullName}
+                          className="w-12 h-12 rounded-full object-cover border border-[#E4E6EB] group-hover:scale-105 transition-transform"
+                        />
+                        <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#31A24C] border-2 border-white" />
+                      </div>
                       <div className="min-w-0">
                         <p className="font-display text-sm font-bold text-[#050505] truncate group-hover:text-[#1877F2] transition-colors">
                           {friend.fullName}
@@ -307,16 +321,26 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                         </p>
                       </div>
                     </button>
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => runAction(pairId, () => onRemoveFriendship(pairId))}
-                      title="Unfriend"
-                      className="h-9 px-3 rounded-lg bg-[#E7F3FF] text-xs font-semibold text-[#1877F2] hover:bg-rose-50 hover:text-rose-600 shrink-0 inline-flex items-center gap-1 transition-colors"
-                    >
-                      <UserCheck className="w-3.5 h-3.5" />
-                      <span>Friends</span>
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onMessageStudent(friend)}
+                        className="h-9 px-3 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        <span>Message</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => runAction(pairId, () => onRemoveFriendship(pairId))}
+                        title="Unfriend"
+                        aria-label="Unfriend"
+                        className="h-9 w-9 rounded-lg bg-[#E4E6EB] text-[#050505] hover:bg-rose-50 hover:text-rose-600 inline-flex items-center justify-center transition-colors"
+                      >
+                        <UserCheck className="w-4 h-4" />
+                      </button>
+                    </div>
                   </motion.div>
                 );
               })}
@@ -429,16 +453,27 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                           Add Friend
                         </motion.button>
                       ) : friendship.status === 'accepted' ? (
-                        <motion.button
-                          type="button"
-                          whileTap={{ scale: 0.96 }}
-                          disabled={isBusy}
-                          onClick={() => runAction(pairId, () => onRemoveFriendship(pairId))}
-                          className="w-full h-10 sm:h-9 rounded-lg bg-[#E7F3FF] text-[#1877F2] hover:bg-rose-50 hover:text-rose-600 text-xs sm:text-sm font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
-                        >
-                          <UserCheck className="w-4 h-4" />
-                          Friends
-                        </motion.button>
+                        <div className="grid grid-cols-2 gap-2">
+                          <motion.button
+                            type="button"
+                            whileTap={{ scale: 0.96 }}
+                            onClick={() => onMessageStudent(s)}
+                            className="h-10 sm:h-9 rounded-lg bg-[#1877F2] text-white hover:bg-[#166FE5] text-xs sm:text-sm font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
+                          >
+                            <MessageCircle className="w-4 h-4" />
+                            Message
+                          </motion.button>
+                          <motion.button
+                            type="button"
+                            whileTap={{ scale: 0.96 }}
+                            disabled={isBusy}
+                            onClick={() => runAction(pairId, () => onRemoveFriendship(pairId))}
+                            className="h-10 sm:h-9 rounded-lg bg-[#E7F3FF] text-[#1877F2] hover:bg-rose-50 hover:text-rose-600 text-xs sm:text-sm font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
+                          >
+                            <UserCheck className="w-4 h-4" />
+                            Friends
+                          </motion.button>
+                        </div>
                       ) : friendship.requesterUid === currentUid ? (
                         <motion.button
                           type="button"

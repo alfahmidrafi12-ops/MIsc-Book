@@ -179,13 +179,49 @@
         "actorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "actorName": { "type": "string", "minLength": 2, "maxLength": 80 },
         "actorAvatarUrl": { "type": "string", "maxLength": 500 },
-        "type": { "type": "string", "enum": ["like", "comment", "share", "friend_request", "friend_accept"] },
+        "type": { "type": "string", "enum": ["like", "comment", "share", "friend_request", "friend_accept", "message"] },
         "postId": { "type": "string", "maxLength": 128 },
         "previewText": { "type": "string", "maxLength": 140 },
         "read": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "recipientUid", "actorUid", "actorName", "actorAvatarUrl", "type", "postId", "previewText", "read", "createdAt"]
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "1-on-1 direct message thread between two accepted friends.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "users": { "type": "array" },
+        "lastMessageId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lastMessageText": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "lastMessageSenderUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "unreadByUid": { "type": "string", "maxLength": 128 },
+        "unreadCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "users", "lastMessageId", "lastMessageText", "lastMessageSenderUid",
+        "lastMessageAt", "unreadByUid", "unreadCount", "createdAt", "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Individual direct message inside an accepted friends chat thread.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "chatId": { "type": "string", "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "users": { "type": "array" },
+        "senderUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "chatId", "users", "senderUid", "recipientUid", "text", "createdAt"]
     },
     "MediaAsset": {
       "title": "MediaAsset",
@@ -244,6 +280,14 @@
     "/friendships/{pairId}": {
       "schema": { "$ref": "#/entities/Friendship" },
       "description": "Friend requests and friendships between students."
+    },
+    "/chats/{pairId}": {
+      "schema": { "$ref": "#/entities/ChatThread" },
+      "description": "Direct messaging threads strictly gated on accepted friendships."
+    },
+    "/chats/{pairId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Direct messages between accepted friends."
     },
     "/notifications/{uid}/items/{notifId}": {
       "schema": { "$ref": "#/entities/StudentNotification" },

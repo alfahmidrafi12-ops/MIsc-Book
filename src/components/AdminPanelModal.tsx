@@ -51,6 +51,19 @@ import { AssetImage } from './AssetImage';
 type AdminSection = 'overview' | 'posts' | 'students' | 'announcements' | 'videos';
 type AuthStatusMode = 'env' | 'claimed' | 'needs_setup';
 
+async function safeReadJson<T>(res: Response): Promise<{
+  isJson: boolean;
+  data: T | null;
+}> {
+  const raw = await res.text();
+  if (!raw) return { isJson: false, data: null };
+  try {
+    return { isJson: true, data: JSON.parse(raw) as T };
+  } catch {
+    return { isJson: false, data: null };
+  }
+}
+
 interface AdminPanelModalProps {
   open: boolean;
   user: User;
@@ -83,9 +96,12 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [section, setSection] = useState<AdminSection>('overview');
   const [statusLoading, setStatusLoading] = useState(false);
   const [statusMode, setStatusMode] = useState<AuthStatusMode>('claimed');
+  const [serverApiAvailable, setServerApiAvailable] = useState(true);
+  const [firestoreUnlocked, setFirestoreUnlocked] = useState(false);
   const [passcode, setPasscode] = useState('');
   const [unlocking, setUnlocking] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const isUnlocked = Boolean(adminToken || firestoreUnlocked);
 
   const [postQuery, setPostQuery] = useState('');
   const [postKindFilter, setPostKindFilter] = useState<'all' | 'photo' | 'reel' | 'text'>('all');
@@ -123,7 +139,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   }, [open, onClose]);
 
   useEffect(() => {
-    if (!open || adminToken) return;
+    if (!open || isUnlocked) return;
     let active = true;
     setStatusLoading(true);
     setAuthError(null);
@@ -135,14 +151,32 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
         })
       )
       .then(async (res) => {
-        if (!res.ok) throw new Error('Unable to check admin status.');
-        return (await res.json()) as { mode: AuthStatusMode };
-      })
-      .then((data) => {
-        if (active) setStatusMode(data.mode);
+        const parsed = await safeReadJson<{ mode?: AuthStatusMode; error?: string }>(res);
+        if (!parsed.isJson) {
+          if (active) {
+            setServerApiAvailable(false);
+            if (isFirestoreAdmin) {
+              setFirestoreUnlocked(true);
+            } else {
+              setAuthError(
+                'Admin backend API is not available on static hosting. Sign in with a Campus Admin Google account to use Firestore moderation.'
+              );
+            }
+          }
+          return;
+        }
+        if (!res.ok || !parsed.data?.mode) {
+          throw new Error(parsed.data?.error || 'Unable to check admin status.');
+        }
+        if (active) {
+          setServerApiAvailable(true);
+          setStatusMode(parsed.data.mode);
+        }
       })
       .catch((err) => {
-        if (active) setAuthError(err instanceof Error ? err.message : 'Status check failed.');
+        if (active) {
+          setAuthError(err instanceof Error ? err.message : 'Status check failed.');
+        }
       })
       .finally(() => {
         if (active) setStatusLoading(false);
@@ -150,7 +184,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     return () => {
       active = false;
     };
-  }, [open, adminToken, user]);
+  }, [open, isUnlocked, isFirestoreAdmin, user]);
 
   const loadServerVideos = async (token: string) => {
     setVideosLoading(true);
@@ -162,14 +196,26 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           'x-admin-token': token,
         },
       });
+      const parsed = await safeReadJson<{
+        videos?: ServerVideoMeta[];
+        totalBytes?: number;
+        error?: string;
+      }>(res);
+      if (!parsed.isJson) {
+        setServerApiAvailable(false);
+        setVideos([]);
+        setTotalVideoBytes(0);
+        return;
+      }
       if (res.status === 403) {
         onAdminTokenChange(null);
         return;
       }
-      if (!res.ok) throw new Error('Failed to load server video storage.');
-      const data = (await res.json()) as { videos: ServerVideoMeta[]; totalBytes: number };
-      setVideos(data.videos || []);
-      setTotalVideoBytes(data.totalBytes || 0);
+      if (!res.ok) {
+        throw new Error(parsed.data?.error || 'Failed to load server video storage.');
+      }
+      setVideos(parsed.data?.videos || []);
+      setTotalVideoBytes(parsed.data?.totalBytes || 0);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Unable to fetch server videos.');
     } finally {
@@ -178,13 +224,15 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   };
 
   useEffect(() => {
-    if (!open || !adminToken) return;
+    if (!open || !isUnlocked) return;
     setActionError(null);
-    void loadServerVideos(adminToken);
+    if (adminToken && serverApiAvailable) {
+      void loadServerVideos(adminToken);
+    }
     if (isFirestoreAdmin) {
       fetchAdminUsers().then(setAdminRecords).catch(() => {});
     }
-  }, [open, adminToken, isFirestoreAdmin]);
+  }, [open, isUnlocked, adminToken, serverApiAvailable, isFirestoreAdmin]);
 
   const handleUnlockOrBootstrap = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -203,12 +251,25 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
         },
         body: JSON.stringify({ passcode: passcode.trim() }),
       });
-      const data = (await res.json()) as { adminToken?: string; error?: string };
-      if (!res.ok || !data.adminToken) {
-        throw new Error(data.error || 'Authentication failed.');
+      const parsed = await safeReadJson<{ adminToken?: string; error?: string }>(res);
+      if (!parsed.isJson) {
+        setServerApiAvailable(false);
+        if (isFirestoreAdmin) {
+          setPasscode('');
+          setFirestoreUnlocked(true);
+          onToast('Firestore Admin Console unlocked.');
+          return;
+        }
+        throw new Error(
+          'Admin server endpoint is not available on static hosting. Sign in with an authorized Firestore Admin account.'
+        );
+      }
+      if (!res.ok || !parsed.data?.adminToken) {
+        throw new Error(parsed.data?.error || 'Authentication failed.');
       }
       setPasscode('');
-      onAdminTokenChange(data.adminToken);
+      setServerApiAvailable(true);
+      onAdminTokenChange(parsed.data.adminToken);
       onToast(
         statusMode === 'needs_setup'
           ? 'Admin passcode initialized and panel unlocked.'
@@ -233,20 +294,24 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       await deleteCampusPost(
         post.id,
         post.authorUid,
-        author?.postsCount ?? 1,
+        author?.postsCount ?? 0,
         post.externalVideoUrl
       );
-      if (post.externalVideoUrl?.startsWith('/api/videos/') && adminToken) {
-        const videoId = post.externalVideoUrl.replace('/api/videos/', '');
-        const idToken = await user.getIdToken();
-        await fetch(`/api/admin/videos/${encodeURIComponent(videoId)}`, {
-          method: 'DELETE',
-          headers: {
-            Authorization: `Bearer ${idToken}`,
-            'x-admin-token': adminToken,
-          },
-        });
-        setVideos((prev) => prev.filter((v) => v.id !== videoId));
+      if (post.externalVideoUrl?.startsWith('/api/videos/') && adminToken && serverApiAvailable) {
+        try {
+          const videoId = post.externalVideoUrl.replace('/api/videos/', '');
+          const idToken = await user.getIdToken();
+          await fetch(`/api/admin/videos/${encodeURIComponent(videoId)}`, {
+            method: 'DELETE',
+            headers: {
+              Authorization: `Bearer ${idToken}`,
+              'x-admin-token': adminToken,
+            },
+          });
+          setVideos((prev) => prev.filter((v) => v.id !== videoId));
+        } catch {
+          // Optional local server video cleanup should not block Firestore post deletion
+        }
       }
       onToast('Post removed by Admin.');
     } catch (err) {
@@ -559,7 +624,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-6"
           onClick={onClose}
         >
-          {!adminToken ? (
+          {!isUnlocked ? (
             <motion.div
               initial={{ y: 24, opacity: 0, scale: 0.95 }}
               animate={{ y: 0, opacity: 1, scale: 1 }}
@@ -699,7 +764,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    onClick={() => onAdminTokenChange(null)}
+                    onClick={() => {
+                      onAdminTokenChange(null);
+                      setFirestoreUnlocked(false);
+                    }}
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap"
                   >
                     <Lock className="w-3.5 h-3.5" />
@@ -931,6 +999,20 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                     >
                                       <Plus className="w-3 h-3" />
                                       Likes/Views
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={!isFirestoreAdmin || deletingPostId === p.id}
+                                      onClick={() => void handleDeletePostAdmin(p)}
+                                      aria-label="Delete post"
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-[#E41E3F] text-[11px] font-semibold transition-colors disabled:opacity-40"
+                                    >
+                                      {deletingPostId === p.id ? (
+                                        <Loader2 className="w-3 h-3 animate-spin" />
+                                      ) : (
+                                        <Trash2 className="w-3 h-3" />
+                                      )}
+                                      Delete
                                     </button>
                                   </div>
                                 </div>
@@ -1547,7 +1629,13 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         </div>
 
                         <div className="bg-white border border-[#E4E6EB] rounded-2xl overflow-hidden">
-                          {videosLoading ? (
+                          {!serverApiAvailable || !adminToken ? (
+                            <div className="py-12 px-6 text-center text-xs text-[#65676B] max-w-md mx-auto leading-relaxed">
+                              Direct server video storage is only available when the Express server
+                              backend is running. All Firestore moderation tools (Post Boost, Likes
+                              &amp; Views, Notices, and Student Roles) work normally here.
+                            </div>
+                          ) : videosLoading ? (
                             <div className="py-12 flex items-center justify-center gap-2 text-xs text-[#65676B]">
                               <Loader2 className="w-4 h-4 animate-spin text-[#1877F2]" />
                               Loading video storage...

@@ -220,10 +220,58 @@ service cloud.firestore {
       && isValidId(data.actorUid)
       && data.actorName is string && data.actorName.size() >= 2 && data.actorName.size() <= 80
       && data.actorAvatarUrl is string && data.actorAvatarUrl.size() <= 500
-      && data.type in ['like', 'comment', 'share', 'friend_request', 'friend_accept']
+      && data.type in ['like', 'comment', 'share', 'friend_request', 'friend_accept', 'message']
       && data.postId is string && data.postId.size() <= 128
       && data.previewText is string && data.previewText.size() <= 140
       && data.read is bool
+      && data.createdAt is timestamp;
+    }
+
+    function isValidChatThread(data, pairId) {
+      return data.keys().hasAll([
+        'id', 'users', 'lastMessageId', 'lastMessageText',
+        'lastMessageSenderUid', 'lastMessageAt',
+        'unreadByUid', 'unreadCount', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'id', 'users', 'lastMessageId', 'lastMessageText',
+        'lastMessageSenderUid', 'lastMessageAt',
+        'unreadByUid', 'unreadCount', 'createdAt', 'updatedAt'
+      ])
+      && data.id == pairId
+      && isValidId(data.id)
+      && data.users is list && data.users.size() == 2
+      && data.users[0] is string && data.users[1] is string
+      && data.users[0] != data.users[1]
+      && isValidId(data.lastMessageId)
+      && data.lastMessageText is string && data.lastMessageText.size() >= 1 && data.lastMessageText.size() <= 1000
+      && isValidId(data.lastMessageSenderUid)
+      && data.lastMessageSenderUid in data.users
+      && data.lastMessageAt is timestamp
+      && data.unreadByUid is string && data.unreadByUid.size() <= 128
+      && data.unreadCount is int && data.unreadCount >= 0 && data.unreadCount <= 10000
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data, pairId, messageId) {
+      return data.keys().hasAll([
+        'id', 'chatId', 'users', 'senderUid', 'recipientUid', 'text', 'createdAt'
+      ]) && data.keys().hasOnly([
+        'id', 'chatId', 'users', 'senderUid', 'recipientUid', 'text', 'createdAt'
+      ])
+      && data.id == messageId
+      && isValidId(data.id)
+      && data.chatId == pairId
+      && isValidId(data.chatId)
+      && data.users is list && data.users.size() == 2
+      && data.users[0] is string && data.users[1] is string
+      && data.users[0] != data.users[1]
+      && isValidId(data.senderUid)
+      && isValidId(data.recipientUid)
+      && data.senderUid in data.users
+      && data.recipientUid in data.users
+      && data.senderUid != data.recipientUid
+      && data.text is string && data.text.size() >= 1 && data.text.size() <= 1000
       && data.createdAt is timestamp;
     }
 
@@ -490,6 +538,86 @@ service cloud.firestore {
       allow delete: if isVerifiedStudent()
         && isValidId(pairId)
         && (request.auth.uid in existing().users || isAdmin());
+    }
+
+    // Direct Chats & Messages (Strictly Gated on Accepted Friendships)
+    match /chats/{pairId} {
+      allow get: if isVerifiedStudent() && isValidId(pairId)
+        && (resource == null || request.auth.uid in existing().users);
+      allow list: if isVerifiedStudent() && request.auth.uid in existing().users;
+      allow create: if isVerifiedStudent()
+        && isValidId(pairId)
+        && isValidChatThread(incoming(), pairId)
+        && request.auth.uid in incoming().users
+        && incoming().lastMessageSenderUid == request.auth.uid
+        && incoming().unreadByUid in incoming().users
+        && incoming().unreadByUid != request.auth.uid
+        && incoming().unreadCount == 1
+        && incoming().lastMessageAt == request.time
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && get(/databases/$(database)/documents/friendships/$(pairId)).data.status == 'accepted'
+        && incoming().users[0] in get(/databases/$(database)/documents/friendships/$(pairId)).data.users
+        && incoming().users[1] in get(/databases/$(database)/documents/friendships/$(pairId)).data.users
+        && existsAfter(/databases/$(database)/documents/chats/$(pairId)/messages/$(incoming().lastMessageId));
+
+      allow update: if isVerifiedStudent()
+        && isValidId(pairId)
+        && isValidChatThread(incoming(), pairId)
+        && request.auth.uid in existing().users
+        && incoming().id == existing().id
+        && incoming().users == existing().users
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (get(/databases/$(database)/documents/friendships/$(pairId)).data.status == 'accepted'
+            && incoming().lastMessageSenderUid == request.auth.uid
+            && incoming().lastMessageAt == request.time
+            && incoming().unreadByUid in existing().users
+            && incoming().unreadByUid != request.auth.uid
+            && incoming().unreadCount >= 1
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastMessageId', 'lastMessageText', 'lastMessageSenderUid',
+              'lastMessageAt', 'unreadByUid', 'unreadCount', 'updatedAt'
+            ])
+            && existsAfter(/databases/$(database)/documents/chats/$(pairId)/messages/$(incoming().lastMessageId)))
+          ||
+          (existing().unreadByUid == request.auth.uid
+            && incoming().unreadByUid == ''
+            && incoming().unreadCount == 0
+            && incoming().lastMessageId == existing().lastMessageId
+            && incoming().lastMessageText == existing().lastMessageText
+            && incoming().lastMessageSenderUid == existing().lastMessageSenderUid
+            && incoming().lastMessageAt == existing().lastMessageAt
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'unreadByUid', 'unreadCount', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow get: if isVerifiedStudent()
+          && isValidId(pairId)
+          && isValidId(messageId)
+          && request.auth.uid in existing().users;
+        allow list: if isVerifiedStudent() && request.auth.uid in existing().users;
+        allow create: if isVerifiedStudent()
+          && isValidId(pairId)
+          && isValidId(messageId)
+          && isValidChatMessage(incoming(), pairId, messageId)
+          && incoming().senderUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/friendships/$(pairId)).data.status == 'accepted'
+          && incoming().users[0] in get(/databases/$(database)/documents/friendships/$(pairId)).data.users
+          && incoming().users[1] in get(/databases/$(database)/documents/friendships/$(pairId)).data.users
+          && existsAfter(/databases/$(database)/documents/chats/$(pairId));
+        allow update: if false;
+        allow delete: if isVerifiedStudent()
+          && isValidId(pairId)
+          && isValidId(messageId)
+          && (existing().senderUid == request.auth.uid || isAdmin());
+      }
     }
 
     // Activity Notifications

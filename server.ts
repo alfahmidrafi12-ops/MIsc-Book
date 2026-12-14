@@ -57,11 +57,16 @@ interface AuthenticatedRequest extends Request {
 
 const ALLOWED_VIDEO_MIMES = new Set([
   'video/mp4',
+  'video/x-m4v',
+  'video/m4v',
   'video/webm',
   'video/quicktime',
   'video/x-matroska',
   'video/ogg',
   'video/3gpp',
+  'video/mpeg',
+  'video/avi',
+  'video/x-msvideo',
 ]);
 
 function isValidVideoId(id: string): boolean {

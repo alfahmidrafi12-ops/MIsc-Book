@@ -25,6 +25,7 @@ import { MediaRenderer } from './MediaRenderer';
 interface PostCardProps {
   post: CampusPost;
   currentUid: string;
+  isAdmin?: boolean;
   userReaction?: ReactionType;
   isSaved: boolean;
   onReact: (post: CampusPost, nextReaction: ReactionType | null) => Promise<void>;
@@ -41,6 +42,7 @@ interface PostCardProps {
 export const PostCard: React.FC<PostCardProps> = ({
   post,
   currentUid,
+  isAdmin = false,
   userReaction,
   isSaved,
   onReact,
@@ -54,6 +56,7 @@ export const PostCard: React.FC<PostCardProps> = ({
   index = 0,
 }) => {
   const isAuthor = post.authorUid === currentUid;
+  const canDelete = isAuthor || isAdmin;
   const [editing, setEditing] = useState(false);
   const [draftCaption, setDraftCaption] = useState(post.caption);
   const [savingEdit, setSavingEdit] = useState(false);
@@ -134,7 +137,7 @@ export const PostCard: React.FC<PostCardProps> = ({
         delay: Math.min(index * 0.025, 0.12),
         ease: [0.22, 1, 0.36, 1],
       }}
-      className={`bg-white sm:rounded-2xl border-y sm:border fb-card-hover overflow-visible relative ${
+      className={`bg-white sm:rounded-2xl border-y sm:border shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:shadow-[0_1px_3px_rgba(15,23,42,0.06)] fb-card-hover overflow-visible relative ${
         post.isBoosted ? 'border-[#1877F2]/35' : 'border-[#E4E6EB]'
       }`}
     >
@@ -201,36 +204,44 @@ export const PostCard: React.FC<PostCardProps> = ({
             <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-[#1877F2]' : ''}`} />
           </motion.button>
 
-          {isAuthor && (
+          {(isAuthor || canDelete) && (
             <>
               {!confirmDelete ? (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDraftCaption(post.caption);
-                      setEditing((prev) => !prev);
-                    }}
-                    aria-label="Edit caption"
-                    className="min-h-[42px] min-w-[42px] rounded-full text-[#65676B] hover:text-[#050505] hover:bg-[#F0F2F5] flex items-center justify-center transition-colors"
-                  >
-                    <Pencil className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDelete(true)}
-                    aria-label="Delete post"
-                    className="min-h-[42px] min-w-[42px] rounded-full text-[#65676B] hover:text-[#E41E3F] hover:bg-rose-50 flex items-center justify-center transition-colors"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  {isAuthor && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraftCaption(post.caption);
+                        setEditing((prev) => !prev);
+                      }}
+                      aria-label="Edit caption"
+                      className="min-h-[42px] min-w-[42px] rounded-full text-[#65676B] hover:text-[#050505] hover:bg-[#F0F2F5] flex items-center justify-center transition-colors"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                  )}
+                  {canDelete && (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(true)}
+                      aria-label={isAdmin && !isAuthor ? 'Delete post as admin' : 'Delete post'}
+                      title={isAdmin && !isAuthor ? 'Delete post (Admin)' : 'Delete post'}
+                      className="min-h-[42px] min-w-[42px] rounded-full text-[#65676B] hover:text-[#E41E3F] hover:bg-rose-50 flex items-center justify-center transition-colors"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
                 </>
               ) : (
                 <div className="flex items-center gap-1.5 bg-rose-50 border border-rose-200 rounded-full px-2.5 py-1 ml-1">
                   <span className="text-xs font-medium text-[#E41E3F]">Delete?</span>
                   <button
                     type="button"
-                    onClick={() => void onDeletePost(post)}
+                    onClick={() => {
+                      setConfirmDelete(false);
+                      void onDeletePost(post);
+                    }}
                     className="p-1 rounded-full text-[#E41E3F] hover:bg-rose-100"
                     aria-label="Confirm delete"
                   >
@@ -369,7 +380,7 @@ export const PostCard: React.FC<PostCardProps> = ({
                   if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
                 }}
                 onMouseLeave={closePickerDelayed}
-                className="absolute bottom-full left-0 mb-1.5 z-20 bg-white border border-slate-200 rounded-full px-2 py-1.5 shadow-xl flex items-center gap-1"
+                className="absolute bottom-full left-1 mb-1.5 z-20 bg-white border border-[#E4E6EB] rounded-full px-2 py-1.5 shadow-xl flex items-center gap-1"
               >
                 {REACTION_OPTIONS.map((r, i) => (
                   <motion.button

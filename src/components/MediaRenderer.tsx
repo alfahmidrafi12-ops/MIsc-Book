@@ -33,6 +33,11 @@ export const MediaRenderer: React.FC<MediaRendererProps> = ({
     Boolean(mediaAssetId && !getCachedMedia(mediaAssetId))
   );
   const [failed, setFailed] = useState<boolean>(false);
+  const [videoFailed, setVideoFailed] = useState<boolean>(false);
+
+  useEffect(() => {
+    setVideoFailed(false);
+  }, [mediaAssetId, externalVideoUrl]);
 
   useEffect(() => {
     let active = true;
@@ -85,7 +90,7 @@ export const MediaRenderer: React.FC<MediaRendererProps> = ({
           </div>
         );
       }
-      if (failed || !src) {
+      if (failed || videoFailed || !src) {
         return (
           <div
             className={`w-full aspect-video ${frameClass} bg-slate-100 flex flex-col items-center justify-center gap-2 text-slate-500`}
@@ -102,6 +107,7 @@ export const MediaRenderer: React.FC<MediaRendererProps> = ({
             controls
             playsInline
             preload="metadata"
+            onError={() => setVideoFailed(true)}
             className={`w-full ${
               verticalReel ? 'h-full max-h-full' : compact ? 'max-h-72' : 'max-h-[540px]'
             } object-contain mx-auto`}
@@ -127,6 +133,20 @@ export const MediaRenderer: React.FC<MediaRendererProps> = ({
       }
       if (parsed.type === 'direct') {
         const isServerVideo = externalVideoUrl.startsWith('/api/videos/');
+        if (videoFailed) {
+          return (
+            <div
+              className={`w-full aspect-video ${frameClass} bg-slate-100 flex flex-col items-center justify-center gap-2 text-slate-500 p-4 text-center`}
+            >
+              <Film className="w-7 h-7 text-slate-400" />
+              <span className="text-xs font-medium">
+                {isServerVideo
+                  ? 'This video stream is stored on another server instance.'
+                  : 'Unable to play this video link.'}
+              </span>
+            </div>
+          );
+        }
         return (
           <div className={`w-full overflow-hidden bg-slate-950 ${frameClass}`}>
             <video
@@ -134,6 +154,7 @@ export const MediaRenderer: React.FC<MediaRendererProps> = ({
               controls
               playsInline
               preload="metadata"
+              onError={() => setVideoFailed(true)}
               className={`w-full ${
                 verticalReel ? 'h-full max-h-full' : compact ? 'max-h-72' : 'max-h-[540px]'
               } object-contain mx-auto`}

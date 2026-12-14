@@ -11,8 +11,8 @@ import {
   Home,
   Loader2,
   Megaphone,
+  MessageCircle,
   Plus,
-  Shield,
   Smile,
   User as UserIcon,
   Users,
@@ -36,6 +36,7 @@ import {
   signOutStudent,
   subscribeAnnouncements,
   subscribeCampusPosts,
+  subscribeChatThreads,
   subscribeFriendships,
   subscribeNotifications,
   subscribeSavedPostIds,
@@ -47,6 +48,7 @@ import {
   CAMPUS_LOGO_PATH,
   CampusAnnouncement,
   CampusPost,
+  ChatThread,
   Friendship,
   PostKind,
   ReactionType,
@@ -67,9 +69,16 @@ import { StudentProfilePage } from './components/StudentProfilePage';
 import { StoriesStrip } from './components/StoriesStrip';
 import { StoryViewerModal } from './components/StoryViewerModal';
 import { AdminPanelModal } from './components/AdminPanelModal';
+import { MessagesView } from './components/MessagesView';
 import { AssetImage } from './components/AssetImage';
+import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 
 type FeedFilter = 'all' | 'photo' | 'reel';
+type ToastState = {
+  message: string;
+  actionLabel?: string;
+  onAction?: () => void;
+};
 
 function CampusWorkspace() {
   const [authReady, setAuthReady] = useState(false);
@@ -90,8 +99,10 @@ function CampusWorkspace() {
   const [userReactions, setUserReactions] = useState<Record<string, ReactionType>>({});
   const [savedPostIds, setSavedPostIds] = useState<Set<string>>(new Set());
   const [friendships, setFriendships] = useState<Friendship[]>([]);
+  const [chatThreads, setChatThreads] = useState<ChatThread[]>([]);
   const [notifications, setNotifications] = useState<StudentNotification[]>([]);
   const [announcements, setAnnouncements] = useState<CampusAnnouncement[]>([]);
+  const [selectedChatUid, setSelectedChatUid] = useState<string | null>(null);
 
   const [isFirestoreAdmin, setIsFirestoreAdmin] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
@@ -107,7 +118,7 @@ function CampusWorkspace() {
     index: number;
   } | null>(null);
   const [lightbox, setLightbox] = useState<{ src: string; title: string } | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
   const viewedPostsRef = useRef<Set<string>>(new Set());
 
@@ -119,11 +130,16 @@ function CampusWorkspace() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  const showToast = (msg: string) => {
-    setToast(msg);
+  const showToast = (msg: string, action?: { label: string; onClick: () => void }) => {
+    const next: ToastState = {
+      message: msg,
+      actionLabel: action?.label,
+      onAction: action?.onClick,
+    };
+    setToast(next);
     setTimeout(() => {
-      setToast((prev) => (prev === msg ? null : prev));
-    }, 3200);
+      setToast((prev) => (prev === next ? null : prev));
+    }, 3800);
   };
 
   const handleRecordReelView = useCallback((postId: string) => {
@@ -203,6 +219,7 @@ function CampusWorkspace() {
 
     const unsubSaved = subscribeSavedPostIds(user.uid, setSavedPostIds);
     const unsubFriends = subscribeFriendships(user.uid, setFriendships);
+    const unsubChats = subscribeChatThreads(user.uid, setChatThreads);
     const unsubNotifs = subscribeNotifications(user.uid, setNotifications);
     const unsubAnn = subscribeAnnouncements(setAnnouncements);
 
@@ -216,6 +233,7 @@ function CampusWorkspace() {
       unsubPosts();
       unsubSaved();
       unsubFriends();
+      unsubChats();
       unsubNotifs();
       unsubAnn();
     };
@@ -250,6 +268,27 @@ function CampusWorkspace() {
     [friendships, user]
   );
 
+  const acceptedFriendUids = useMemo(() => {
+    if (!user) return new Set<string>();
+    return new Set(
+      friendships
+        .filter((f) => f.status === 'accepted')
+        .map((f) => f.users.find((u) => u !== user.uid))
+        .filter((u): u is string => Boolean(u))
+    );
+  }, [friendships, user]);
+
+  const unreadMessagesCount = useMemo(
+    () =>
+      user
+        ? chatThreads.reduce(
+            (sum, t) => (t.unreadByUid === user.uid ? sum + (t.unreadCount || 0) : sum),
+            0
+          )
+        : 0,
+    [chatThreads, user]
+  );
+
   const handleGoogleSignIn = async () => {
     setAuthError(null);
     setSigningIn(true);
@@ -266,6 +305,7 @@ function CampusWorkspace() {
 
   const handleSignOut = async () => {
     setProfileTarget(null);
+    setSelectedChatUid(null);
     setAdminOpen(false);
     setAdminToken(null);
     await signOutStudent();
@@ -279,6 +319,12 @@ function CampusWorkspace() {
   const openProfilePage = (target: StudentProfile) => {
     setProfileTarget(target);
     setActiveTab('profile');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openChatWithStudent = (target: StudentProfile) => {
+    setSelectedChatUid(target.uid);
+    setActiveTab('messages');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -346,6 +392,52 @@ function CampusWorkspace() {
     }
   };
 
+  const handleDeletePost = async (p: CampusPost) => {
+    try {
+      const targetAuthor = studentsByUid[p.authorUid];
+      await deleteCampusPost(
+        p.id,
+        p.authorUid,
+        targetAuthor?.postsCount ?? (p.authorUid === student?.uid ? student.postsCount : 0),
+        p.externalVideoUrl
+      );
+      if (p.externalVideoUrl?.startsWith('/api/videos/') && adminToken) {
+        try {
+          const idToken = await user?.getIdToken();
+          if (idToken) {
+            const videoId = p.externalVideoUrl.replace('/api/videos/', '');
+            await fetch(`/api/admin/videos/${encodeURIComponent(videoId)}`, {
+              method: 'DELETE',
+              headers: {
+                Authorization: `Bearer ${idToken}`,
+                'x-admin-token': adminToken,
+              },
+            });
+          }
+        } catch {
+          // Optional local server video cleanup should not mask Firestore deletion
+        }
+      }
+      if (student && p.authorUid === student.uid) {
+        setStudent((prev) =>
+          prev ? { ...prev, postsCount: Math.max(0, prev.postsCount - 1) } : prev
+        );
+      }
+      setStudentsList((prev) =>
+        prev.map((s) =>
+          s.uid === p.authorUid ? { ...s, postsCount: Math.max(0, s.postsCount - 1) } : s
+        )
+      );
+      showToast(
+        isFirestoreAdmin && p.authorUid !== student?.uid
+          ? 'Post removed by Admin.'
+          : 'Post deleted.'
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to delete post.');
+    }
+  };
+
   const handleOpenAuthor = async (uid: string) => {
     if (student && uid === student.uid) {
       openProfilePage(student);
@@ -364,7 +456,12 @@ function CampusWorkspace() {
     if (user && !notif.read) {
       void markNotificationRead(user.uid, notif.id);
     }
-    if (notif.type === 'friend_request' || notif.type === 'friend_accept') {
+    if (notif.type === 'message' || notif.type === 'friend_accept') {
+      setSelectedChatUid(notif.actorUid);
+      setActiveTab('messages');
+      return;
+    }
+    if (notif.type === 'friend_request') {
       setActiveTab('friends');
       return;
     }
@@ -452,6 +549,28 @@ function CampusWorkspace() {
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         pendingRequestsCount={incomingRequests.length}
+        unreadMessagesCount={unreadMessagesCount}
+        friendships={friendships}
+        onAcceptFriendRequest={async (f) => {
+          await acceptFriendRequest(student, f);
+          const requester = studentsByUid[f.requesterUid];
+          showToast(
+            requester
+              ? `You and ${requester.fullName} are now friends!`
+              : 'Friend request accepted!',
+            {
+              label: 'Message',
+              onClick: () => {
+                setSelectedChatUid(f.requesterUid);
+                setActiveTab('messages');
+              },
+            }
+          );
+        }}
+        onDeclineFriendRequest={async (pairId) => {
+          await removeFriendship(pairId);
+          showToast('Friend request removed.');
+        }}
         notifications={notifications}
         onNotificationClick={handleNotificationClick}
         onMarkAllRead={() => {
@@ -535,6 +654,24 @@ function CampusWorkspace() {
 
                 <button
                   type="button"
+                  onClick={() => setActiveTab('messages')}
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-[#E4E6EB]/70 text-[#050505] font-semibold text-sm flex items-center justify-between transition-colors"
+                >
+                  <span className="flex items-center gap-3">
+                    <span className="w-8 h-8 rounded-full bg-[#E7F3FF] text-[#1877F2] flex items-center justify-center">
+                      <MessageCircle className="w-4 h-4" />
+                    </span>
+                    <span>Messages</span>
+                  </span>
+                  {unreadMessagesCount > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-[#E41E3F] text-white text-xs font-mono-tabular">
+                      {unreadMessagesCount}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => setActiveTab('saved')}
                   className="w-full px-3 py-2.5 rounded-xl hover:bg-[#E4E6EB]/70 text-[#050505] font-semibold text-sm flex items-center justify-between transition-colors"
                 >
@@ -562,22 +699,16 @@ function CampusWorkspace() {
                   <span>My Profile</span>
                 </button>
 
-                {isFirestoreAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => setAdminOpen(true)}
-                    className="w-full px-3 py-2.5 rounded-xl bg-[#E7F3FF] hover:bg-[#1877F2] text-[#1877F2] hover:text-white font-semibold text-sm flex items-center gap-3 shadow-2xs transition-colors mt-2 group"
-                  >
-                    <span className="w-8 h-8 rounded-full bg-[#1877F2] text-white group-hover:bg-white/20 flex items-center justify-center transition-colors">
-                      <Shield className="w-4 h-4" />
-                    </span>
-                    <span>Admin Panel</span>
-                  </button>
-                )}
+                <div className="pt-2">
+                  <PWAInstallButton variant="card" />
+                </div>
               </aside>
 
               {/* Facebook Center Feed Stream */}
               <section className="lg:col-span-6 w-full max-w-[640px] mx-auto space-y-3 sm:space-y-4">
+                <div className="lg:hidden px-3 sm:px-0 empty:hidden">
+                  <PWAInstallButton variant="card" />
+                </div>
                 {announcements.length > 0 && (
                   <div className="lg:hidden px-3 sm:px-0">
                     <div className="bg-white border border-[#E4E6EB] rounded-2xl p-3.5 shadow-xs flex items-start gap-3">
@@ -591,6 +722,86 @@ function CampusWorkspace() {
                         <p className="text-xs text-slate-600 line-clamp-2 mt-0.5">
                           {announcements[0].message}
                         </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {incomingRequests.length > 0 && (
+                  <div className="lg:hidden px-3 sm:px-0">
+                    <div className="bg-white border border-[#1877F2]/25 rounded-2xl p-3.5 shadow-xs space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="w-7 h-7 rounded-full bg-[#E7F3FF] text-[#1877F2] flex items-center justify-center">
+                            <Users className="w-4 h-4" />
+                          </span>
+                          <p className="font-display text-sm font-bold text-[#050505]">
+                            Friend Requests ({incomingRequests.length})
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('friends')}
+                          className="text-xs font-semibold text-[#1877F2] hover:underline"
+                        >
+                          See All
+                        </button>
+                      </div>
+                      <div className="space-y-2">
+                        {incomingRequests.slice(0, 2).map((req) => {
+                          const requester = studentsByUid[req.requesterUid];
+                          if (!requester) return null;
+                          return (
+                            <div
+                              key={req.id}
+                              className="flex items-center justify-between gap-2.5 p-2 rounded-xl bg-[#F0F2F5]/75"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => openProfilePage(requester)}
+                                className="flex items-center gap-2.5 min-w-0 text-left flex-1"
+                              >
+                                <AssetImage
+                                  src={requester.avatarUrl}
+                                  alt={requester.fullName}
+                                  className="w-10 h-10 rounded-full object-cover border border-[#E4E6EB] shrink-0"
+                                />
+                                <div className="min-w-0">
+                                  <p className="text-xs font-bold text-[#050505] truncate">
+                                    {requester.fullName}
+                                  </p>
+                                  <p className="text-[11px] text-[#65676B] truncate">
+                                    {requester.gradeClass}
+                                  </p>
+                                </div>
+                              </button>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    await acceptFriendRequest(student, req);
+                                    showToast(`You and ${requester.fullName} are now friends!`, {
+                                      label: 'Message',
+                                      onClick: () => openChatWithStudent(requester),
+                                    });
+                                  }}
+                                  className="h-9 px-3 rounded-lg bg-[#1877F2] text-white text-xs font-semibold hover:bg-[#166FE5] inline-flex items-center gap-1"
+                                >
+                                  <Check className="w-3.5 h-3.5" />
+                                  Confirm
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void removeFriendship(req.id)}
+                                  aria-label="Decline friend request"
+                                  className="h-9 px-2.5 rounded-lg bg-[#E4E6EB] text-[#050505] text-xs font-semibold hover:bg-[#D8DADF]"
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   </div>
@@ -761,6 +972,7 @@ function CampusWorkspace() {
                         post={post}
                         index={idx}
                         currentUid={user.uid}
+                        isAdmin={isFirestoreAdmin}
                         userReaction={userReactions[post.id]}
                         isSaved={savedPostIds.has(post.id)}
                         onReact={handleReact}
@@ -771,20 +983,7 @@ function CampusWorkspace() {
                           await updatePostCaption(postId, caption);
                           showToast('Post updated.');
                         }}
-                        onDeletePost={async (p) => {
-                          await deleteCampusPost(
-                            p.id,
-                            p.authorUid,
-                            student.postsCount,
-                            p.externalVideoUrl
-                          );
-                          setStudent((prev) =>
-                            prev
-                              ? { ...prev, postsCount: Math.max(0, prev.postsCount - 1) }
-                              : prev
-                          );
-                          showToast('Post deleted.');
-                        }}
+                        onDeletePost={handleDeletePost}
                         onOpenAuthor={handleOpenAuthor}
                         onLightboxImage={(src, title) => setLightbox({ src, title })}
                       />
@@ -874,8 +1073,14 @@ function CampusWorkspace() {
                             <div className="grid grid-cols-2 gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => void acceptFriendRequest(student, req)}
-                                className="h-7 rounded-lg bg-[#1877F2] text-white text-[11px] font-semibold hover:bg-[#166FE5] inline-flex items-center justify-center gap-1 transition-colors"
+                                onClick={async () => {
+                                  await acceptFriendRequest(student, req);
+                                  showToast(`You and ${requester.fullName} are now friends!`, {
+                                    label: 'Message',
+                                    onClick: () => openChatWithStudent(requester),
+                                  });
+                                }}
+                                className="h-8 rounded-lg bg-[#1877F2] text-white text-[11px] font-semibold hover:bg-[#166FE5] inline-flex items-center justify-center gap-1 transition-colors"
                               >
                                 <Check className="w-3 h-3" />
                                 Confirm
@@ -910,29 +1115,52 @@ function CampusWorkspace() {
                     {studentsList
                       .filter((s) => s.uid !== student.uid)
                       .slice(0, 10)
-                      .map((s) => (
-                        <button
-                          key={s.uid}
-                          type="button"
-                          onClick={() => openProfilePage(s)}
-                          className="w-full flex items-center gap-2.5 text-left hover:bg-slate-100 p-1.5 rounded-xl transition-colors"
-                        >
-                          <AssetImage
-                            src={s.avatarUrl}
-                            alt={s.fullName}
-                            className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <p className="text-xs font-semibold text-slate-900 truncate">
-                              {s.fullName}
-                            </p>
-                            <p className="text-[11px] text-slate-500 truncate">
-                              {s.gradeClass} ·{' '}
-                              <span className="font-mono-tabular">{s.schoolId}</span>
-                            </p>
+                      .map((s) => {
+                        const isFriend = acceptedFriendUids.has(s.uid);
+                        return (
+                          <div
+                            key={s.uid}
+                            className="w-full flex items-center gap-1.5 hover:bg-slate-100 p-1.5 rounded-xl transition-colors"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => openProfilePage(s)}
+                              className="flex items-center gap-2.5 text-left min-w-0 flex-1"
+                            >
+                              <div className="relative shrink-0">
+                                <AssetImage
+                                  src={s.avatarUrl}
+                                  alt={s.fullName}
+                                  className="w-8 h-8 rounded-full object-cover border border-slate-200"
+                                />
+                                {isFriend && (
+                                  <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#31A24C] border-2 border-white" />
+                                )}
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <p className="text-xs font-semibold text-slate-900 truncate">
+                                  {s.fullName}
+                                </p>
+                                <p className="text-[11px] text-slate-500 truncate">
+                                  {s.gradeClass} ·{' '}
+                                  <span className="font-mono-tabular">{s.schoolId}</span>
+                                </p>
+                              </div>
+                            </button>
+                            {isFriend && (
+                              <button
+                                type="button"
+                                onClick={() => openChatWithStudent(s)}
+                                aria-label={`Message ${s.fullName}`}
+                                title={`Message ${s.fullName}`}
+                                className="w-7 h-7 rounded-full bg-[#E7F3FF] text-[#1877F2] hover:bg-[#1877F2] hover:text-white flex items-center justify-center shrink-0 transition-colors"
+                              >
+                                <MessageCircle className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </div>
-                        </button>
-                      ))}
+                        );
+                      })}
                   </div>
                 </div>
               </aside>
@@ -950,6 +1178,8 @@ function CampusWorkspace() {
             >
               <ReelsStage
                 reels={reelsOnly}
+                currentUid={user.uid}
+                isAdmin={isFirestoreAdmin}
                 userReactions={userReactions}
                 savedPostIds={savedPostIds}
                 onReact={handleReact}
@@ -959,6 +1189,7 @@ function CampusWorkspace() {
                 onOpenCreateReel={() => handleOpenCreate('reel')}
                 onOpenAuthor={handleOpenAuthor}
                 onViewReel={handleRecordReelView}
+                onDeleteReel={handleDeletePost}
               />
             </motion.div>
           )}
@@ -978,17 +1209,62 @@ function CampusWorkspace() {
                 friendships={friendships}
                 loading={studentsLoading}
                 onSelectStudent={openProfilePage}
+                onMessageStudent={openChatWithStudent}
                 onSendRequest={async (targetUid) => {
                   await sendFriendRequest(student, targetUid);
                   showToast('Friend request sent.');
                 }}
                 onAcceptRequest={async (friendship) => {
                   await acceptFriendRequest(student, friendship);
-                  showToast('Friend request accepted.');
+                  const requester = studentsByUid[friendship.requesterUid];
+                  showToast(
+                    requester
+                      ? `You and ${requester.fullName} are now friends!`
+                      : 'Friend request accepted!',
+                    {
+                      label: 'Message',
+                      onClick: () => {
+                        setSelectedChatUid(friendship.requesterUid);
+                        setActiveTab('messages');
+                      },
+                    }
+                  );
                 }}
                 onRemoveFriendship={async (pairId) => {
                   await removeFriendship(pairId);
                 }}
+              />
+            </motion.div>
+          )}
+
+          {activeTab === 'messages' && (
+            <motion.div
+              key="tab-messages"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+              className="px-2 sm:px-0"
+            >
+              <MessagesView
+                currentStudent={student}
+                students={studentsList}
+                friendships={friendships}
+                threads={chatThreads}
+                selectedFriendUid={selectedChatUid}
+                onSelectFriendUid={setSelectedChatUid}
+                onOpenStudentProfile={openProfilePage}
+                onOpenFriendsTab={() => setActiveTab('friends')}
+                onAcceptRequestAndChat={async (f, requester) => {
+                  await acceptFriendRequest(student, f);
+                  setSelectedChatUid(requester.uid);
+                  showToast(`You can now message ${requester.fullName}!`);
+                }}
+                onDeclineRequest={async (pairId) => {
+                  await removeFriendship(pairId);
+                  showToast('Friend request removed.');
+                }}
+                onToast={showToast}
               />
             </motion.div>
           )}
@@ -1030,6 +1306,7 @@ function CampusWorkspace() {
                       post={post}
                       index={idx}
                       currentUid={user.uid}
+                      isAdmin={isFirestoreAdmin}
                       userReaction={userReactions[post.id]}
                       isSaved={true}
                       onReact={handleReact}
@@ -1040,20 +1317,7 @@ function CampusWorkspace() {
                         await updatePostCaption(postId, caption);
                         showToast('Post updated.');
                       }}
-                      onDeletePost={async (p) => {
-                        await deleteCampusPost(
-                          p.id,
-                          p.authorUid,
-                          student.postsCount,
-                          p.externalVideoUrl
-                        );
-                        setStudent((prev) =>
-                          prev
-                            ? { ...prev, postsCount: Math.max(0, prev.postsCount - 1) }
-                            : prev
-                        );
-                        showToast('Post deleted.');
-                      }}
+                      onDeletePost={handleDeletePost}
                       onOpenAuthor={handleOpenAuthor}
                       onLightboxImage={(src, title) => setLightbox({ src, title })}
                     />
@@ -1068,6 +1332,7 @@ function CampusWorkspace() {
               key={`profile-${activeProfile.uid}`}
               profile={activeProfile}
               currentUid={user.uid}
+              isAdmin={isFirestoreAdmin}
               studentPosts={posts.filter((p) => p.authorUid === activeProfile.uid)}
               allStudents={studentsList}
               friendships={friendships}
@@ -1091,18 +1356,7 @@ function CampusWorkspace() {
                 await updatePostCaption(postId, caption);
                 showToast('Post updated.');
               }}
-              onDeletePost={async (p) => {
-                await deleteCampusPost(
-                  p.id,
-                  p.authorUid,
-                  student.postsCount,
-                  p.externalVideoUrl
-                );
-                setStudent((prev) =>
-                  prev ? { ...prev, postsCount: Math.max(0, prev.postsCount - 1) } : prev
-                );
-                showToast('Post deleted.');
-              }}
+              onDeletePost={handleDeletePost}
               onLightboxImage={(src, title) => setLightbox({ src, title })}
               onSendFriendRequest={async (targetUid) => {
                 await sendFriendRequest(student, targetUid);
@@ -1110,11 +1364,22 @@ function CampusWorkspace() {
               }}
               onAcceptFriendRequest={async (f) => {
                 await acceptFriendRequest(student, f);
-                showToast('Friend request accepted.');
+                const requester = studentsByUid[f.requesterUid];
+                showToast('Friend request accepted!', {
+                  label: 'Message',
+                  onClick: () => {
+                    if (requester) openChatWithStudent(requester);
+                    else {
+                      setSelectedChatUid(f.requesterUid);
+                      setActiveTab('messages');
+                    }
+                  },
+                });
               }}
               onRemoveFriendship={async (pairId) => {
                 await removeFriendship(pairId);
               }}
+              onMessageStudent={openChatWithStudent}
             />
           )}
         </AnimatePresence>
@@ -1234,6 +1499,8 @@ function CampusWorkspace() {
         )}
       </AnimatePresence>
 
+      <OfflineIndicator />
+
       <AnimatePresence>
         {toast && (
           <motion.div
@@ -1241,10 +1508,25 @@ function CampusWorkspace() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.95 }}
             transition={{ type: 'spring', stiffness: 400, damping: 28 }}
-            className="fixed bottom-20 md:bottom-6 inset-x-3 sm:inset-x-auto sm:right-6 z-50 bg-[#050505] text-white px-4 py-3 rounded-xl shadow-xl flex items-center gap-2.5 text-sm font-medium"
+            className="fixed bottom-20 md:bottom-6 inset-x-3 sm:inset-x-auto sm:right-6 z-50 bg-[#050505] text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center justify-between gap-3 text-sm font-medium"
           >
-            <CheckCircle2 className="w-4 h-4 text-[#45BD62] shrink-0" />
-            <span className="truncate">{toast}</span>
+            <span className="flex items-center gap-2 min-w-0">
+              <CheckCircle2 className="w-4 h-4 text-[#45BD62] shrink-0" />
+              <span className="truncate">{toast.message}</span>
+            </span>
+            {toast.actionLabel && toast.onAction && (
+              <button
+                type="button"
+                onClick={() => {
+                  const fn = toast.onAction;
+                  setToast(null);
+                  fn?.();
+                }}
+                className="px-3 py-1 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-semibold shrink-0 transition-colors"
+              >
+                {toast.actionLabel}
+              </button>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

@@ -11,6 +11,7 @@ import {
   Users,
 } from 'lucide-react';
 import { CAMPUS_LOGO_PATH, SHOWCASE_IMAGES } from '../types/campus';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface LandingViewProps {
   onGoogleSignIn: () => Promise<void>;
@@ -161,6 +162,8 @@ export const LandingView: React.FC<LandingViewProps> = ({
                 >
                   Explore Features
                 </a>
+
+                <PWAInstallButton variant="pill" className="w-full sm:w-auto" />
               </div>
 
               <div className="mt-8 pt-6 border-t border-[#E4E6EB] flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[#65676B]">

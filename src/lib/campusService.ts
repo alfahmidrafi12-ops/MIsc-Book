@@ -19,6 +19,8 @@ import {
   CAMPUS_LOGO_PATH,
   CampusAnnouncement,
   CampusPost,
+  ChatMessage,
+  ChatThread,
   Friendship,
   PostComment,
   PostKind,
@@ -327,9 +329,19 @@ export async function deleteCampusPost(
 ): Promise<void> {
   const path = `posts/${postId}`;
   try {
+    let livePostsCount = currentPostsCount;
+    try {
+      const authorSnap = await getDoc(doc(db, 'students', authorUid));
+      livePostsCount = authorSnap.exists()
+        ? Number((authorSnap.data() as { postsCount?: number }).postsCount || 0)
+        : 0;
+    } catch {
+      livePostsCount = currentPostsCount;
+    }
+
     const batch = writeBatch(db);
     batch.delete(doc(db, 'posts', postId));
-    if (currentPostsCount > 0) {
+    if (livePostsCount > 0) {
       batch.update(doc(db, 'students', authorUid), {
         postsCount: increment(-1),
         updatedAt: serverTimestamp(),
@@ -900,4 +912,148 @@ export async function incrementPostView(postId: string): Promise<void> {
     // Non-blocking organic view counter
   }
 }
+
+export function subscribeChatThreads(
+  uid: string,
+  onData: (threads: ChatThread[]) => void
+): () => void {
+  const q = query(
+    collection(db, 'chats'),
+    where('users', 'array-contains', uid),
+    limit(60)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map((d) => d.data() as ChatThread);
+      items.sort(
+        (a, b) => getTimestampMillis(b.lastMessageAt) - getTimestampMillis(a.lastMessageAt)
+      );
+      onData(items);
+    },
+    () => {}
+  );
+}
+
+export function subscribeChatMessages(
+  pairId: string,
+  currentUid: string,
+  onData: (messages: ChatMessage[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const path = `chats/${pairId}/messages`;
+  const q = query(
+    collection(db, 'chats', pairId, 'messages'),
+    where('users', 'array-contains', currentUid),
+    limit(120)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map((d) => d.data() as ChatMessage);
+      items.sort((a, b) => getTimestampMillis(a.createdAt) - getTimestampMillis(b.createdAt));
+      onData(items);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        if (onError && wrapped instanceof Error) {
+          onError(wrapped);
+        }
+      }
+    }
+  );
+}
+
+export async function sendDirectMessage(
+  me: StudentProfile,
+  recipientUid: string,
+  text: string
+): Promise<string> {
+  const cleanText = text.trim().slice(0, SCHEMA_LIMITS.chatMessageMax);
+  if (cleanText.length < SCHEMA_LIMITS.chatMessageMin) {
+    throw new Error('Please write a message first.');
+  }
+  const pairId = getFriendshipPairId(me.uid, recipientUid);
+  const users: [string, string] = me.uid < recipientUid ? [me.uid, recipientUid] : [recipientUid, me.uid];
+  const messageId = generateSafeId('msg');
+  const path = `chats/${pairId}/messages/${messageId}`;
+
+  try {
+    const threadRef = doc(db, 'chats', pairId);
+    const existingSnap = await getDoc(threadRef);
+    const batch = writeBatch(db);
+
+    batch.set(doc(db, 'chats', pairId, 'messages', messageId), {
+      id: messageId,
+      chatId: pairId,
+      users,
+      senderUid: me.uid,
+      recipientUid,
+      text: cleanText,
+      createdAt: serverTimestamp(),
+    });
+
+    if (!existingSnap.exists()) {
+      batch.set(threadRef, {
+        id: pairId,
+        users,
+        lastMessageId: messageId,
+        lastMessageText: cleanText,
+        lastMessageSenderUid: me.uid,
+        lastMessageAt: serverTimestamp(),
+        unreadByUid: recipientUid,
+        unreadCount: 1,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      const existingData = existingSnap.data() as ChatThread;
+      const nextUnread =
+        existingData.unreadByUid === recipientUid
+          ? Math.min(9999, (existingData.unreadCount || 0) + 1)
+          : 1;
+      batch.update(threadRef, {
+        lastMessageId: messageId,
+        lastMessageText: cleanText,
+        lastMessageSenderUid: me.uid,
+        lastMessageAt: serverTimestamp(),
+        unreadByUid: recipientUid,
+        unreadCount: nextUnread,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    await batch.commit();
+
+    void createNotificationSafe(
+      recipientUid,
+      me,
+      'message',
+      pairId,
+      cleanText.slice(0, 90)
+    );
+
+    return messageId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function markChatThreadRead(uid: string, thread: ChatThread): Promise<void> {
+  if (thread.unreadByUid !== uid || (thread.unreadCount || 0) <= 0) return;
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'chats', thread.id), {
+      unreadByUid: '',
+      unreadCount: 0,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch {
+    // Non-blocking read receipt
+  }
+}
+
 

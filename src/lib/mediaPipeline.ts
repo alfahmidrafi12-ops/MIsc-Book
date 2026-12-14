@@ -92,15 +92,238 @@ export async function compressImageFile(
   }
 }
 
-/**
- * Streams a video file of ANY size to the backend server in 2 MB binary chunks
- * with real-time progress reporting.
- */
-export async function uploadUnlimitedVideoFile(
+async function safeReadVideoJson<T>(res: Response): Promise<{
+  isJson: boolean;
+  data: T | null;
+}> {
+  const raw = await res.text();
+  if (!raw) return { isJson: false, data: null };
+  try {
+    return { isJson: true, data: JSON.parse(raw) as T };
+  } catch {
+    return { isJson: false, data: null };
+  }
+}
+
+const VIDEO_EXT_MIME_MAP: Record<string, string> = {
+  mp4: 'video/mp4',
+  m4v: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+  mkv: 'video/x-matroska',
+  ogg: 'video/ogg',
+  ogv: 'video/ogg',
+  '3gp': 'video/3gpp',
+  avi: 'video/x-msvideo',
+  mpeg: 'video/mpeg',
+  mpg: 'video/mpeg',
+};
+
+export function isValidVideoFile(file: File): boolean {
+  if (file.type && file.type.toLowerCase().startsWith('video/')) return true;
+  const ext = file.name.split('.').pop()?.toLowerCase() || '';
+  return ext in VIDEO_EXT_MIME_MAP;
+}
+
+export function inferVideoMimeType(file: File): string {
+  const raw = (file.type || '').toLowerCase().split(';')[0].trim();
+  if (raw.startsWith('video/')) {
+    if (raw === 'video/x-m4v' || raw === 'video/m4v') return 'video/mp4';
+    return raw;
+  }
+  const ext = file.name.split('.').pop()?.toLowerCase() || '';
+  return VIDEO_EXT_MIME_MAP[ext] || 'video/mp4';
+}
+
+function readFileAsDataUrl(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Could not read selected video file.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function compressVideoForFirestore(
+  file: File,
+  onProgress?: (percent: number) => void
+): Promise<Blob> {
+  if (typeof MediaRecorder === 'undefined') {
+    throw new Error(
+      'This browser cannot compress large videos for static hosting. Please pick a video under 3 MB or paste a YouTube / Google Drive link.'
+    );
+  }
+
+  const preferredMime = ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp8', 'video/webm'].find(
+    (m) => MediaRecorder.isTypeSupported(m)
+  );
+  if (!preferredMime) {
+    throw new Error(
+      'Video compression is unsupported in this browser. Please upload a clip under 3 MB or paste a video link.'
+    );
+  }
+
+  const objUrl = URL.createObjectURL(file);
+  const video = document.createElement('video');
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = 'auto';
+  video.src = objUrl;
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      video.onloadedmetadata = () => resolve();
+      video.onerror = () => reject(new Error('Unable to decode video for upload.'));
+    });
+
+    const durationSec = Math.max(1, Number.isFinite(video.duration) ? video.duration : 15);
+    const maxSec = Math.min(durationSec, 45);
+    const scale = Math.min(1, 540 / Math.max(video.videoWidth || 540, video.videoHeight || 540));
+    const width = Math.max(2, Math.round(((video.videoWidth || 480) * scale) / 2) * 2);
+    const height = Math.max(2, Math.round(((video.videoHeight || 640) * scale) / 2) * 2);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Canvas video processing is unavailable.');
+    }
+
+    const stream = canvas.captureStream(24);
+    const targetBitsPerSec = Math.max(
+      140_000,
+      Math.min(750_000, Math.floor((2_200_000 * 8) / maxSec))
+    );
+    const recorder = new MediaRecorder(stream, {
+      mimeType: preferredMime,
+      videoBitsPerSecond: targetBitsPerSec,
+    });
+    const parts: BlobPart[] = [];
+    recorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) parts.push(ev.data);
+    };
+
+    const donePromise = new Promise<Blob>((resolve, reject) => {
+      recorder.onstop = () => resolve(new Blob(parts, { type: 'video/webm' }));
+      recorder.onerror = () => reject(new Error('Video compression failed.'));
+    });
+
+    let rafId = 0;
+    const drawFrame = () => {
+      if (video.paused || video.ended || video.currentTime >= maxSec) return;
+      ctx.drawImage(video, 0, 0, width, height);
+      const pct = Math.min(68, 5 + Math.round((video.currentTime / maxSec) * 63));
+      onProgress?.(pct);
+      rafId = requestAnimationFrame(drawFrame);
+    };
+
+    recorder.start(250);
+    await video.play();
+    rafId = requestAnimationFrame(drawFrame);
+
+    await new Promise<void>((resolve) => {
+      const checkStop = () => {
+        if (video.ended || video.currentTime >= maxSec) {
+          resolve();
+        } else {
+          setTimeout(checkStop, 120);
+        }
+      };
+      video.onended = () => resolve();
+      checkStop();
+    });
+
+    cancelAnimationFrame(rafId);
+    video.pause();
+    if (recorder.state !== 'inactive') recorder.stop();
+    const outBlob = await donePromise;
+    if (outBlob.size > 3_100_000) {
+      throw new Error(
+        'Video is still larger than 3 MB after optimization. Please upload a shorter clip or paste a YouTube / Google Drive link.'
+      );
+    }
+    return outBlob;
+  } finally {
+    URL.revokeObjectURL(objUrl);
+  }
+}
+
+export async function uploadVideoAssetToFirestore(
+  ownerUid: string,
   file: File,
   onProgress?: (percent: number) => void
 ): Promise<string> {
-  if (!file.type.startsWith('video/')) {
+  onProgress?.(5);
+  let targetBlob: Blob = file;
+  let mimeType = inferVideoMimeType(file);
+
+  // Firestore allows up to 8 chunks * ~510 KB base64 chars (~3.05 MB raw binary)
+  if (file.size > 3_050_000) {
+    targetBlob = await compressVideoForFirestore(file, onProgress);
+    mimeType = 'video/webm';
+  }
+
+  onProgress?.(72);
+  const dataUrl = await readFileAsDataUrl(targetBlob);
+  const chunkSize = 510_000;
+  const chunkCount = Math.ceil(dataUrl.length / chunkSize);
+  if (chunkCount > 8) {
+    throw new Error(
+      'Video exceeds static storage limit (3 MB). Try a shorter clip or paste a YouTube / Google Drive link.'
+    );
+  }
+
+  const assetId = generateSafeId('vid');
+  const path = `mediaAssets/${assetId}`;
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'mediaAssets', assetId), {
+      id: assetId,
+      ownerUid,
+      mimeType: mimeType.slice(0, 80),
+      kind: 'video',
+      isChunked: true,
+      chunkCount,
+      inlineDataUrl: '',
+      createdAt: serverTimestamp(),
+    });
+
+    for (let i = 0; i < chunkCount; i++) {
+      const part = dataUrl.slice(i * chunkSize, (i + 1) * chunkSize);
+      batch.set(doc(db, 'mediaAssets', assetId, 'chunks', String(i)), {
+        assetId,
+        index: i,
+        ownerUid,
+        data: part,
+      });
+    }
+
+    onProgress?.(90);
+    await batch.commit();
+    setCachedMedia(assetId, dataUrl);
+    onProgress?.(100);
+    return assetId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export type ReelUploadResult =
+  | { mode: 'server'; streamUrl: string }
+  | { mode: 'firestore'; mediaAssetId: string };
+
+/**
+ * Uploads a campus reel video: uses the Express streaming endpoint when available
+ * (unlimited video size), and seamlessly falls back to chunked Firestore mediaAssets
+ * on static hosts (e.g. Vercel).
+ */
+export async function uploadCampusReelVideo(
+  ownerUid: string,
+  file: File,
+  onProgress?: (percent: number) => void
+): Promise<ReelUploadResult> {
+  if (!isValidVideoFile(file)) {
     throw new Error('Please choose a valid video file (MP4, WebM, MOV, MKV, or OGG).');
   }
   const user = auth.currentUser;
@@ -109,23 +332,39 @@ export async function uploadUnlimitedVideoFile(
   }
 
   const token = await user.getIdToken();
-  const mimeType = file.type.toLowerCase().split(';')[0] || 'video/mp4';
+  const mimeType = inferVideoMimeType(file);
 
-  const initRes = await fetch('/api/videos/init', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ mimeType }),
-  });
+  let initRes: Response | null = null;
+  let initParsed: { isJson: boolean; data: { videoId?: string; error?: string } | null } = {
+    isJson: false,
+    data: null,
+  };
 
-  if (!initRes.ok) {
-    const errBody = (await initRes.json().catch(() => ({}))) as { error?: string };
-    throw new Error(errBody.error || 'Could not start video upload.');
+  try {
+    initRes = await fetch('/api/videos/init', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ mimeType }),
+    });
+    initParsed = await safeReadVideoJson<{ videoId?: string; error?: string }>(initRes);
+  } catch {
+    initRes = null;
   }
 
-  const { videoId } = (await initRes.json()) as { videoId: string };
+  // Fallback to Firestore chunked video storage when running on static hosting
+  if (!initRes || !initParsed.isJson || initRes.status === 404 || initRes.status >= 502) {
+    const mediaAssetId = await uploadVideoAssetToFirestore(ownerUid, file, onProgress);
+    return { mode: 'firestore', mediaAssetId };
+  }
+
+  if (!initRes.ok || !initParsed.data?.videoId) {
+    throw new Error(initParsed.data?.error || 'Could not start video upload.');
+  }
+
+  const videoId = initParsed.data.videoId;
   const chunkBytes = 2 * 1024 * 1024; // 2 MB per chunk
   const totalBytes = Math.max(1, file.size);
   let offset = 0;
@@ -147,8 +386,8 @@ export async function uploadUnlimitedVideoFile(
     });
 
     if (!chunkRes.ok) {
-      const errBody = (await chunkRes.json().catch(() => ({}))) as { error?: string };
-      throw new Error(errBody.error || 'Video upload interrupted.');
+      const errParsed = await safeReadVideoJson<{ error?: string }>(chunkRes);
+      throw new Error(errParsed.data?.error || 'Video upload interrupted.');
     }
 
     offset = end;
@@ -164,14 +403,25 @@ export async function uploadUnlimitedVideoFile(
     },
   });
 
-  if (!completeRes.ok) {
-    const errBody = (await completeRes.json().catch(() => ({}))) as { error?: string };
-    throw new Error(errBody.error || 'Could not finalize video.');
+  const completedParsed = await safeReadVideoJson<{ streamUrl?: string; error?: string }>(
+    completeRes
+  );
+  if (!completeRes.ok || !completedParsed.data?.streamUrl) {
+    throw new Error(completedParsed.data?.error || 'Could not finalize video.');
   }
 
-  const completed = (await completeRes.json()) as { streamUrl: string };
   onProgress?.(100);
-  return completed.streamUrl;
+  return { mode: 'server', streamUrl: completedParsed.data.streamUrl };
+}
+
+export async function uploadUnlimitedVideoFile(
+  file: File,
+  onProgress?: (percent: number) => void
+): Promise<string> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Please sign in first to upload videos.');
+  const res = await uploadCampusReelVideo(user.uid, file, onProgress);
+  return res.mode === 'server' ? res.streamUrl : res.mediaAssetId;
 }
 
 export async function deleteServerVideo(streamUrl: string): Promise<void> {
