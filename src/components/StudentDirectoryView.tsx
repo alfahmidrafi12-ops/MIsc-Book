@@ -13,6 +13,7 @@ import {
 import { Friendship, StudentProfile } from '../types/campus';
 import { getFriendshipPairId, matchesStudentSearch } from '../lib/campusService';
 import { AssetImage } from './AssetImage';
+import { VerifiedBadge } from './VerifiedBadge';
 
 type FriendsFilterTab = 'all' | 'requests' | 'friends';
 
@@ -210,8 +211,9 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                       className="w-16 h-16 rounded-full object-cover border border-[#E4E6EB] bg-white shrink-0 group-hover:scale-105 transition-transform"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="font-display text-base font-bold text-[#050505] truncate group-hover:text-[#1877F2] transition-colors">
-                        {requester.fullName}
+                      <p className="font-display text-base font-bold text-[#050505] flex items-center gap-1 group-hover:text-[#1877F2] transition-colors min-w-0">
+                        <span className="truncate">{requester.fullName}</span>
+                        {requester.isVerified && <VerifiedBadge size="xs" />}
                       </p>
                       <p className="text-xs text-[#65676B] truncate mt-0.5">
                         <span className="font-mono-tabular">{requester.schoolId}</span> ·{' '}
@@ -305,8 +307,9 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                         <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#31A24C] border-2 border-white" />
                       </div>
                       <div className="min-w-0">
-                        <p className="font-display text-sm font-bold text-[#050505] truncate group-hover:text-[#1877F2] transition-colors">
-                          {friend.fullName}
+                        <p className="font-display text-sm font-bold text-[#050505] flex items-center gap-1 group-hover:text-[#1877F2] transition-colors min-w-0">
+                          <span className="truncate">{friend.fullName}</span>
+                          {friend.isVerified && <VerifiedBadge size="xs" />}
                         </p>
                         <p className="text-xs text-[#65676B] truncate">
                           <span className="font-mono-tabular">{friend.schoolId}</span> ·{' '}
@@ -415,8 +418,9 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                           onClick={() => onSelectStudent(s)}
                           className="text-left w-full group"
                         >
-                          <h3 className="font-display text-base font-bold text-[#050505] truncate group-hover:text-[#1877F2] transition-colors">
-                            {s.fullName}
+                          <h3 className="font-display text-base font-bold text-[#050505] flex items-center gap-1 group-hover:text-[#1877F2] transition-colors min-w-0">
+                            <span className="truncate">{s.fullName}</span>
+                            {s.isVerified && <VerifiedBadge size="xs" />}
                           </h3>
                           <p className="text-xs text-[#65676B] truncate mt-0.5">
                             {s.username ? (

@@ -34,6 +34,7 @@ import { PostCard } from './PostCard';
 import { MediaRenderer } from './MediaRenderer';
 import { PWAInstallButton } from './PWAInstallButton';
 import { CropMode, ImageCropModal } from './ImageCropModal';
+import { VerifiedBadge } from './VerifiedBadge';
 
 type ProfileSubTab = 'posts' | 'photos' | 'reels' | 'friends';
 
@@ -358,8 +359,9 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
               </div>
 
               <div className="pb-1">
-                <h1 className="font-display text-xl sm:text-3xl font-bold text-slate-900 leading-tight">
-                  {profile.fullName}
+                <h1 className="font-display text-xl sm:text-3xl font-bold text-slate-900 leading-tight flex items-center gap-1.5 flex-wrap">
+                  <span>{profile.fullName}</span>
+                  {profile.isVerified && <VerifiedBadge size="md" />}
                 </h1>
                 {profile.username && (
                   <p className="text-xs sm:text-sm font-mono-tabular font-semibold text-[#1877F2] mt-0.5">
@@ -653,8 +655,9 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                       />
                     </div>
-                    <p className="text-xs font-semibold text-slate-900 truncate mt-1">
-                      {f.fullName}
+                    <p className="text-xs font-semibold text-slate-900 mt-1 flex items-center gap-1 min-w-0">
+                      <span className="truncate">{f.fullName}</span>
+                      {f.isVerified && <VerifiedBadge size="xs" />}
                     </p>
                   </button>
                 ))}
@@ -702,6 +705,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                       index={idx}
                       currentUid={currentUid}
                       isAdmin={isAdmin}
+                      authorVerified={Boolean(profile.isVerified)}
                       userReaction={userReactions[post.id]}
                       isSaved={savedPostIds.has(post.id)}
                       onReact={onReact}
@@ -765,6 +769,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     post={post}
                     currentUid={currentUid}
                     isAdmin={isAdmin}
+                    authorVerified={Boolean(profile.isVerified)}
                     userReaction={userReactions[post.id]}
                     isSaved={savedPostIds.has(post.id)}
                     onReact={onReact}
@@ -809,7 +814,10 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                           className="w-12 h-12 rounded-xl object-cover border border-slate-200 shrink-0"
                         />
                         <div className="min-w-0">
-                          <p className="text-sm font-bold text-slate-900 truncate">{f.fullName}</p>
+                          <p className="text-sm font-bold text-slate-900 flex items-center gap-1 min-w-0">
+                            <span className="truncate">{f.fullName}</span>
+                            {f.isVerified && <VerifiedBadge size="xs" />}
+                          </p>
                           <p className="text-xs text-slate-500 truncate">
                             <span className="font-mono-tabular">{f.schoolId}</span> · {f.gradeClass}
                           </p>

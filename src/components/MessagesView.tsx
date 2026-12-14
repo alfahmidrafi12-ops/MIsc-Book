@@ -37,6 +37,7 @@ import {
 } from '../data/iosEmojis';
 import { AssetImage } from './AssetImage';
 import { MediaRenderer } from './MediaRenderer';
+import { VerifiedBadge } from './VerifiedBadge';
 
 interface PendingChatPhoto {
   dataUrl: string;
@@ -389,8 +390,9 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                             className="w-9 h-9 rounded-full object-cover border border-[#E4E6EB] shrink-0"
                           />
                           <div className="min-w-0">
-                            <p className="text-xs font-bold text-[#050505] truncate">
-                              {requester.fullName}
+                            <p className="text-xs font-bold text-[#050505] flex items-center gap-1 min-w-0">
+                              <span className="truncate">{requester.fullName}</span>
+                              {requester.isVerified && <VerifiedBadge size="xs" />}
                             </p>
                             <p className="text-[11px] text-[#65676B] truncate">
                               {requester.gradeClass}
@@ -496,13 +498,14 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
                         <p
-                          className={`text-sm truncate ${
+                          className={`text-sm flex items-center gap-1 min-w-0 ${
                             unread > 0 || isSelected
                               ? 'font-bold text-[#050505]'
                               : 'font-semibold text-[#050505]'
                           }`}
                         >
-                          {friend.fullName}
+                          <span className="truncate">{friend.fullName}</span>
+                          {friend.isVerified && <VerifiedBadge size="xs" />}
                         </p>
                         {thread && (
                           <span className="text-[11px] text-[#65676B] shrink-0">
@@ -576,8 +579,9 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                       className="w-10 h-10 rounded-full object-cover border border-[#E4E6EB] shrink-0"
                     />
                     <div className="min-w-0">
-                      <p className="font-display text-sm sm:text-base font-bold text-[#050505] truncate group-hover:text-[#1877F2] transition-colors">
-                        {activeFriend.fullName}
+                      <p className="font-display text-sm sm:text-base font-bold text-[#050505] flex items-center gap-1 group-hover:text-[#1877F2] transition-colors min-w-0">
+                        <span className="truncate">{activeFriend.fullName}</span>
+                        {activeFriend.isVerified && <VerifiedBadge size="xs" />}
                       </p>
                       <p className="text-[11px] text-[#65676B] truncate">
                         <span className="font-mono-tabular">{activeFriend.schoolId}</span> ·{' '}

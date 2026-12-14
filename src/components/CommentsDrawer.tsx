@@ -9,6 +9,7 @@ import {
   formatRelativeTime,
 } from '../lib/campusService';
 import { AssetImage } from './AssetImage';
+import { VerifiedBadge } from './VerifiedBadge';
 
 interface CommentsDrawerProps {
   post: CampusPost | null;
@@ -100,8 +101,11 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
             <div className="w-10 h-1 rounded-full bg-slate-300 mx-auto mt-2.5 sm:hidden shrink-0" />
             <div className="px-5 py-3.5 sm:py-4 border-b border-slate-200/80 flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="font-display text-base font-bold text-slate-900 truncate">
-                  Comments on {post.authorName}&apos;s Post
+                <h2 className="font-display text-base font-bold text-slate-900 truncate flex items-center gap-1">
+                  <span className="truncate">Comments on {post.authorName}&apos;s Post</span>
+                  {(post.authorUid === student.uid
+                    ? student.isVerified
+                    : studentsByUid[post.authorUid]?.isVerified) && <VerifiedBadge size="xs" />}
                 </h2>
                 <p className="text-xs text-slate-500 font-mono-tabular">
                   {comments.length} {comments.length === 1 ? 'comment' : 'comments'}
@@ -162,8 +166,9 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
                         <div className="min-w-0">
                           <div className="bg-[#F0F2F5] rounded-2xl px-3.5 py-2">
                             <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                              <span className="font-semibold text-slate-900">
-                                {displayName}
+                              <span className="font-semibold text-slate-900 inline-flex items-center gap-1">
+                                <span>{displayName}</span>
+                                {liveAuthor?.isVerified && <VerifiedBadge size="xs" />}
                               </span>
                               <span className="font-mono-tabular text-slate-500">
                                 {liveAuthor?.schoolId || comment.authorSchoolId}

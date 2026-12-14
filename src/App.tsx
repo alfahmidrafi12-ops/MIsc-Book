@@ -74,6 +74,7 @@ import { AdminPanelModal } from './components/AdminPanelModal';
 import { MessagesView } from './components/MessagesView';
 import { AssetImage } from './components/AssetImage';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import { VerifiedBadge } from './components/VerifiedBadge';
 
 type FeedFilter = 'all' | 'photo' | 'reel';
 type ToastState = {
@@ -289,7 +290,8 @@ function CampusWorkspace() {
               prev.gradeClass !== ownFresh.gradeClass ||
               prev.section !== ownFresh.section ||
               prev.bio !== ownFresh.bio ||
-              prev.postsCount !== ownFresh.postsCount
+              prev.postsCount !== ownFresh.postsCount ||
+              Boolean(prev.isVerified) !== Boolean(ownFresh.isVerified)
             ) {
               return ownFresh;
             }
@@ -338,6 +340,15 @@ function CampusWorkspace() {
       };
     }
     return map;
+  }, [studentsList, student]);
+
+  const verifiedUids = useMemo(() => {
+    const set = new Set<string>();
+    studentsList.forEach((s) => {
+      if (s.isVerified) set.add(s.uid);
+    });
+    if (student?.isVerified) set.add(student.uid);
+    return set;
   }, [studentsList, student]);
 
   const livePosts = useMemo(() => {
@@ -846,8 +857,9 @@ function CampusWorkspace() {
                     className="w-10 h-10 rounded-full object-cover border border-slate-200 bg-white shrink-0"
                   />
                   <div className="min-w-0 flex-1">
-                    <span className="font-semibold text-sm text-slate-900 truncate block">
-                      {student.fullName}
+                    <span className="font-semibold text-sm text-slate-900 flex items-center gap-1 min-w-0">
+                      <span className="truncate">{student.fullName}</span>
+                      {student.isVerified && <VerifiedBadge size="xs" />}
                     </span>
                     <p className="text-xs text-slate-500 font-mono-tabular truncate">
                       {student.schoolId} · {student.gradeClass}
@@ -975,10 +987,19 @@ function CampusWorkspace() {
                               </span>
                             </div>
                             <div className="min-w-0">
-                              <p className="text-xs font-bold text-[#050505] truncate">
-                                {sender
-                                  ? `${sender.fullName} sent a message`
-                                  : `${unreadMessagesCount} new message${unreadMessagesCount === 1 ? '' : 's'}`}
+                              <p className="text-xs font-bold text-[#050505] flex items-center gap-1 min-w-0">
+                                {sender ? (
+                                  <>
+                                    <span className="truncate">{sender.fullName}</span>
+                                    {sender.isVerified && <VerifiedBadge size="xs" />}
+                                    <span className="shrink-0">sent a message</span>
+                                  </>
+                                ) : (
+                                  <span className="truncate">
+                                    {unreadMessagesCount} new message
+                                    {unreadMessagesCount === 1 ? '' : 's'}
+                                  </span>
+                                )}
                               </p>
                               <p className="text-[11px] text-[#1877F2] font-medium truncate">
                                 {latestThread.lastMessageText}
@@ -1059,8 +1080,9 @@ function CampusWorkspace() {
                                   className="w-9 h-9 rounded-full object-cover border border-[#E4E6EB] shrink-0"
                                 />
                                 <div className="min-w-0">
-                                  <p className="text-xs font-bold text-[#050505] truncate">
-                                    {requester.fullName}
+                                  <p className="text-xs font-bold text-[#050505] flex items-center gap-1 min-w-0">
+                                    <span className="truncate">{requester.fullName}</span>
+                                    {requester.isVerified && <VerifiedBadge size="xs" />}
                                   </p>
                                   <p className="text-[11px] text-[#65676B] truncate">
                                     {requester.gradeClass}
@@ -1102,6 +1124,7 @@ function CampusWorkspace() {
                 <StoriesStrip
                   student={student}
                   posts={livePosts}
+                  verifiedUids={verifiedUids}
                   onCreateStoryOrReel={() => handleOpenCreate('reel')}
                   onSelectStoryIndex={(idx, items) =>
                     setStoryViewer({ stories: items, index: idx })
@@ -1255,8 +1278,9 @@ function CampusWorkspace() {
                             className="w-10 h-10 rounded-full object-cover border border-[#E4E6EB] shrink-0"
                           />
                           <div className="min-w-0 flex-1">
-                            <p className="text-xs font-bold text-[#050505] truncate">
-                              {s.fullName}
+                            <p className="text-xs font-bold text-[#050505] flex items-center gap-1 min-w-0">
+                              <span className="truncate">{s.fullName}</span>
+                              {s.isVerified && <VerifiedBadge size="xs" />}
                             </p>
                             <p className="text-[11px] text-[#65676B] truncate">
                               <span className="font-mono-tabular text-[#1877F2] font-medium">
@@ -1313,6 +1337,7 @@ function CampusWorkspace() {
                         index={idx}
                         currentUid={user.uid}
                         isAdmin={isFirestoreAdmin}
+                        authorVerified={verifiedUids.has(post.authorUid)}
                         userReaction={userReactions[post.id]}
                         isSaved={savedPostIds.has(post.id)}
                         onReact={handleReact}
@@ -1402,8 +1427,9 @@ function CampusWorkspace() {
                                 className="w-9 h-9 rounded-full object-cover border border-[#E4E6EB] shrink-0"
                               />
                               <div className="min-w-0">
-                                <p className="text-xs font-semibold text-[#050505] truncate">
-                                  {requester.fullName}
+                                <p className="text-xs font-semibold text-[#050505] flex items-center gap-1 min-w-0">
+                                  <span className="truncate">{requester.fullName}</span>
+                                  {requester.isVerified && <VerifiedBadge size="xs" />}
                                 </p>
                                 <p className="text-[11px] text-[#65676B] truncate">
                                   {requester.gradeClass}
@@ -1478,8 +1504,9 @@ function CampusWorkspace() {
                                 )}
                               </div>
                               <div className="min-w-0 flex-1">
-                                <p className="text-xs font-semibold text-slate-900 truncate">
-                                  {s.fullName}
+                                <p className="text-xs font-semibold text-slate-900 flex items-center gap-1 min-w-0">
+                                  <span className="truncate">{s.fullName}</span>
+                                  {s.isVerified && <VerifiedBadge size="xs" />}
                                 </p>
                                 <p className="text-[11px] text-slate-500 truncate">
                                   {s.gradeClass} ·{' '}
@@ -1519,6 +1546,7 @@ function CampusWorkspace() {
                 reels={reelsOnly}
                 currentUid={user.uid}
                 isAdmin={isFirestoreAdmin}
+                verifiedUids={verifiedUids}
                 userReactions={userReactions}
                 savedPostIds={savedPostIds}
                 onReact={handleReact}
@@ -1645,6 +1673,7 @@ function CampusWorkspace() {
                       index={idx}
                       currentUid={user.uid}
                       isAdmin={isFirestoreAdmin}
+                      authorVerified={verifiedUids.has(post.authorUid)}
                       userReaction={userReactions[post.id]}
                       isSaved={true}
                       onReact={handleReact}
@@ -1758,6 +1787,7 @@ function CampusWorkspace() {
       <StoryViewerModal
         stories={activeStoryPosts}
         initialIndex={storyViewer ? storyViewer.index : null}
+        verifiedUids={verifiedUids}
         onClose={() => setStoryViewer(null)}
         onOpenAuthor={handleOpenAuthor}
         onOpenComments={setCommentsPost}

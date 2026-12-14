@@ -75,6 +75,7 @@ export interface StudentProfile {
   badgeIconUrl: string;
   visibility: 'campus';
   postsCount: number;
+  isVerified?: boolean;
   createdAt: unknown;
   updatedAt: unknown;
 }

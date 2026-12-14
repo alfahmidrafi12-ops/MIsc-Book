@@ -80,7 +80,7 @@ service cloud.firestore {
       ]) && data.keys().hasOnly([
         'uid', 'fullName', 'username', 'schoolId', 'gradeClass', 'section', 'bio',
         'avatarUrl', 'coverUrl', 'badgeIconId', 'badgeIconUrl', 'visibility',
-        'postsCount', 'createdAt', 'updatedAt'
+        'postsCount', 'isVerified', 'createdAt', 'updatedAt'
       ])
       && isValidId(data.uid)
       && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80
@@ -95,6 +95,7 @@ service cloud.firestore {
       && data.badgeIconUrl is string && data.badgeIconUrl.size() <= 500
       && data.visibility == 'campus'
       && data.postsCount is int && data.postsCount >= 0
+      && (!('isVerified' in data) || data.isVerified is bool)
       && data.createdAt is timestamp
       && data.updatedAt is timestamp;
     }
@@ -354,6 +355,7 @@ service cloud.firestore {
         && isValidStudentProfile(incoming())
         && incoming().uid == request.auth.uid
         && incoming().postsCount == 0
+        && (!('isVerified' in incoming()) || incoming().isVerified == false)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isVerifiedStudent()

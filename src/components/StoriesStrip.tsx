@@ -4,10 +4,12 @@ import { Clapperboard, Plus } from 'lucide-react';
 import { CampusPost, StudentProfile } from '../types/campus';
 import { getCachedMedia, loadMediaAssetUrl } from '../lib/mediaPipeline';
 import { AssetImage } from './AssetImage';
+import { VerifiedBadge } from './VerifiedBadge';
 
 interface StoriesStripProps {
   student: StudentProfile;
   posts: CampusPost[];
+  verifiedUids?: Set<string>;
   onCreateStoryOrReel: () => void;
   onSelectStoryIndex: (index: number, stories: CampusPost[]) => void;
 }
@@ -58,6 +60,7 @@ const StoryTileThumb: React.FC<{ post: CampusPost }> = ({ post }) => {
 export const StoriesStrip: React.FC<StoriesStripProps> = ({
   student,
   posts,
+  verifiedUids,
   onCreateStoryOrReel,
   onSelectStoryIndex,
 }) => {
@@ -112,8 +115,9 @@ export const StoriesStrip: React.FC<StoriesStripProps> = ({
                 className="w-full h-full rounded-full object-cover border border-white"
               />
             </span>
-            <span className="absolute bottom-2.5 left-2.5 right-2.5 text-[11px] font-semibold text-white leading-tight line-clamp-2 drop-shadow-xs">
-              {post.authorName}
+            <span className="absolute bottom-2.5 left-2.5 right-2.5 text-[11px] font-semibold text-white leading-tight line-clamp-2 drop-shadow-xs inline-flex items-center gap-1">
+              <span className="truncate">{post.authorName}</span>
+              {verifiedUids?.has(post.authorUid) && <VerifiedBadge size="xs" />}
             </span>
           </motion.button>
         ))}

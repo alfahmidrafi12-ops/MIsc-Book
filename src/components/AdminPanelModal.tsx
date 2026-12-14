@@ -4,6 +4,7 @@ import { User } from 'firebase/auth';
 import {
   Activity,
   AlertTriangle,
+  BadgeCheck,
   BarChart3,
   Clapperboard,
   Eye,
@@ -38,6 +39,7 @@ import {
 import {
   adminAddEngagement,
   adminSetPostBoost,
+  adminSetStudentVerified,
   createAnnouncement,
   deleteAnnouncement,
   deleteCampusPost,
@@ -48,6 +50,7 @@ import {
   revokeAdminRole,
 } from '../lib/campusService';
 import { AssetImage } from './AssetImage';
+import { VerifiedBadge } from './VerifiedBadge';
 
 type AdminSection = 'overview' | 'posts' | 'students' | 'announcements' | 'videos';
 type AuthStatusMode = 'env' | 'claimed' | 'needs_setup';
@@ -118,6 +121,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [promotingUid, setPromotingUid] = useState<string | null>(null);
   const [promoteEmail, setPromoteEmail] = useState('');
   const [roleBusyUid, setRoleBusyUid] = useState<string | null>(null);
+  const [verifyBusyUid, setVerifyBusyUid] = useState<string | null>(null);
 
   const [annTitle, setAnnTitle] = useState('');
   const [annPriority, setAnnPriority] = useState<AnnouncementPriority>('info');
@@ -465,6 +469,28 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     }
   };
 
+  const handleToggleVerified = async (target: StudentProfile) => {
+    if (!isFirestoreAdmin) {
+      setActionError('Firestore Admin role is required to manage verified badges.');
+      return;
+    }
+    const nextVerified = !target.isVerified;
+    setVerifyBusyUid(target.uid);
+    setActionError(null);
+    try {
+      await adminSetStudentVerified(target.uid, nextVerified);
+      onToast(
+        nextVerified
+          ? `Added verified badge to ${target.fullName}.`
+          : `Removed verified badge from ${target.fullName}.`
+      );
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Unable to update verified badge.');
+    } finally {
+      setVerifyBusyUid(null);
+    }
+  };
+
   const totalEngagements = useMemo(
     () =>
       posts.reduce(
@@ -521,6 +547,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   }, [students, studentQuery]);
 
   const adminUidSet = useMemo(() => new Set(adminRecords.map((a) => a.uid)), [adminRecords]);
+  const verifiedCount = useMemo(
+    () => students.filter((s) => Boolean(s.isVerified)).length,
+    [students]
+  );
 
   const navTabs: { id: AdminSection; label: string; icon: React.ReactNode }[] = [
     { id: 'overview', label: 'Overview', icon: <BarChart3 className="w-4 h-4" /> },
@@ -1343,20 +1373,25 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         transition={{ duration: 0.2 }}
                         className="space-y-4"
                       >
-                        <div className="bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between gap-3">
+                        <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                           <div className="relative flex-1">
                             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                             <input
                               type="search"
                               value={studentQuery}
                               onChange={(e) => setStudentQuery(e.target.value)}
-                              placeholder="Search students by name, School ID, or class..."
+                              placeholder="Search students by name, @username, School ID, or class..."
                               className="w-full h-10 pl-9 pr-3 rounded-xl border border-[#E4E6EB] text-sm focus:outline-none focus:border-[#1877F2]"
                             />
                           </div>
-                          <span className="text-xs font-mono-tabular text-[#65676B] shrink-0">
-                            {filteredStudents.length} students
-                          </span>
+                          <div className="flex items-center gap-3 text-xs font-mono-tabular text-[#65676B] shrink-0">
+                            <span className="inline-flex items-center gap-1 text-[#1877F2] font-semibold">
+                              <VerifiedBadge size="xs" />
+                              {verifiedCount} verified
+                            </span>
+                            <span>·</span>
+                            <span>{filteredStudents.length} students</span>
+                          </div>
                         </div>
 
                         <div className="bg-white border border-[#E4E6EB] rounded-2xl overflow-hidden">
@@ -1377,6 +1412,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                     adminUidSet.has(s.uid) ||
                                     (s.uid === user.uid && user.email === 'alfahmid49@gmail.com');
                                   const isPromoting = promotingUid === s.uid;
+                                  const isVerifyBusy = verifyBusyUid === s.uid;
                                   return (
                                     <React.Fragment key={s.uid}>
                                       <tr className="hover:bg-[#F0F2F5]/50">
@@ -1388,14 +1424,22 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                               className="w-8 h-8 rounded-full object-cover border border-[#E4E6EB]"
                                             />
                                             <div>
-                                              <p className="font-semibold text-[#050505]">
-                                                {s.fullName}
+                                              <p className="font-semibold text-[#050505] inline-flex items-center gap-1">
+                                                <span>{s.fullName}</span>
+                                                {s.isVerified && <VerifiedBadge size="xs" />}
                                               </p>
-                                              {isAdmin && (
-                                                <span className="text-[10px] font-semibold text-[#1877F2]">
-                                                  Campus Admin
-                                                </span>
-                                              )}
+                                              <div className="flex items-center gap-1.5">
+                                                {s.username && (
+                                                  <span className="text-[10px] font-mono-tabular text-[#65676B]">
+                                                    @{s.username}
+                                                  </span>
+                                                )}
+                                                {isAdmin && (
+                                                  <span className="text-[10px] font-semibold text-[#1877F2]">
+                                                    Campus Admin
+                                                  </span>
+                                                )}
+                                              </div>
                                             </div>
                                           </div>
                                         </td>
@@ -1410,6 +1454,32 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                           {s.postsCount}
                                         </td>
                                         <td className="py-3 px-4 text-right whitespace-nowrap space-x-2">
+                                          {isFirestoreAdmin && (
+                                            <button
+                                              type="button"
+                                              disabled={isVerifyBusy}
+                                              onClick={() => void handleToggleVerified(s)}
+                                              title={
+                                                s.isVerified
+                                                  ? 'Remove verified badge'
+                                                  : 'Add verified badge'
+                                              }
+                                              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-semibold transition-colors disabled:opacity-50 ${
+                                                s.isVerified
+                                                  ? 'bg-[#1877F2] text-white hover:bg-[#166FE5]'
+                                                  : 'bg-[#E7F3FF] text-[#1877F2] hover:bg-[#1877F2] hover:text-white'
+                                              }`}
+                                            >
+                                              {isVerifyBusy ? (
+                                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                              ) : (
+                                                <BadgeCheck className="w-3.5 h-3.5" />
+                                              )}
+                                              <span>
+                                                {s.isVerified ? 'Verified' : 'Verify'}
+                                              </span>
+                                            </button>
+                                          )}
                                           <button
                                             type="button"
                                             onClick={() => {

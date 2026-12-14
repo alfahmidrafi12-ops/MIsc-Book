@@ -19,11 +19,13 @@ import { CampusPost, REACTION_OPTIONS, ReactionType } from '../types/campus';
 import { formatRelativeTime } from '../lib/campusService';
 import { AssetImage } from './AssetImage';
 import { MediaRenderer } from './MediaRenderer';
+import { VerifiedBadge } from './VerifiedBadge';
 
 interface ReelsStageProps {
   reels: CampusPost[];
   currentUid?: string;
   isAdmin?: boolean;
+  verifiedUids?: Set<string>;
   userReactions: Record<string, ReactionType>;
   savedPostIds: Set<string>;
   onReact: (post: CampusPost, nextReaction: ReactionType | null) => Promise<void>;
@@ -40,6 +42,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
   reels,
   currentUid,
   isAdmin = false,
+  verifiedUids,
   userReactions,
   savedPostIds,
   onReact,
@@ -398,8 +401,9 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
               className="w-9 h-9 rounded-full object-cover border border-white/40"
             />
             <div className="min-w-0">
-              <span className="font-semibold text-sm truncate block">
-                {currentReel.authorName}
+              <span className="font-semibold text-sm inline-flex items-center gap-1 max-w-full">
+                <span className="truncate">{currentReel.authorName}</span>
+                {verifiedUids?.has(currentReel.authorUid) && <VerifiedBadge size="xs" />}
               </span>
               <p className="text-[11px] text-white/75 font-mono-tabular">
                 {currentReel.authorSchoolId} · {currentReel.authorGrade}
@@ -429,8 +433,9 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
                 className="w-10 h-10 rounded-full object-cover border border-slate-200 group-hover:scale-105 transition-transform"
               />
               <div className="min-w-0">
-                <span className="font-semibold text-sm text-[#050505] group-hover:text-[#1877F2] truncate block transition-colors">
-                  {currentReel.authorName}
+                <span className="font-semibold text-sm text-[#050505] group-hover:text-[#1877F2] inline-flex items-center gap-1 max-w-full transition-colors">
+                  <span className="truncate">{currentReel.authorName}</span>
+                  {verifiedUids?.has(currentReel.authorUid) && <VerifiedBadge size="xs" />}
                 </span>
                 <p className="text-xs text-[#65676B] flex flex-wrap items-center gap-1.5">
                   <span className="font-mono-tabular">{currentReel.authorSchoolId}</span> ·{' '}
@@ -691,8 +696,10 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
                         <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-500 shrink-0" />
                       )}
                     </div>
-                    <p className="text-xs text-slate-500 truncate mt-0.5">
-                      {reel.authorName} ·{' '}
+                    <p className="text-xs text-slate-500 truncate mt-0.5 flex items-center gap-1">
+                      <span className="truncate">{reel.authorName}</span>
+                      {verifiedUids?.has(reel.authorUid) && <VerifiedBadge size="xs" />}
+                      <span>·</span>
                       <span className="font-mono-tabular">{reel.viewsCount || 0}</span> views ·{' '}
                       <span className="font-mono-tabular">{reel.likesCount}</span> likes
                     </p>

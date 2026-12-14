@@ -1035,6 +1035,23 @@ export async function adminSetPostBoost(postId: string, boosted: boolean): Promi
   }
 }
 
+export async function adminSetStudentVerified(
+  targetUid: string,
+  isVerified: boolean
+): Promise<void> {
+  const path = `students/${targetUid}`;
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'students', targetUid), {
+      isVerified,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function incrementPostView(postId: string): Promise<void> {
   try {
     const batch = writeBatch(db);

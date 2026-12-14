@@ -5,10 +5,12 @@ import { CampusPost } from '../types/campus';
 import { formatRelativeTime } from '../lib/campusService';
 import { AssetImage } from './AssetImage';
 import { MediaRenderer } from './MediaRenderer';
+import { VerifiedBadge } from './VerifiedBadge';
 
 interface StoryViewerModalProps {
   stories: CampusPost[];
   initialIndex: number | null;
+  verifiedUids?: Set<string>;
   onClose: () => void;
   onOpenAuthor: (uid: string) => void;
   onOpenComments: (post: CampusPost) => void;
@@ -18,6 +20,7 @@ interface StoryViewerModalProps {
 export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
   stories,
   initialIndex,
+  verifiedUids,
   onClose,
   onOpenAuthor,
   onOpenComments,
@@ -104,8 +107,9 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                     className="w-9 h-9 rounded-full object-cover border border-white/40 shrink-0"
                   />
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-white truncate">
-                      {current.authorName}
+                    <p className="text-sm font-semibold text-white flex items-center gap-1 min-w-0">
+                      <span className="truncate">{current.authorName}</span>
+                      {verifiedUids?.has(current.authorUid) && <VerifiedBadge size="xs" />}
                     </p>
                     <p className="text-[11px] text-white/75 font-mono-tabular">
                       {current.authorGrade} · {formatRelativeTime(current.createdAt)}

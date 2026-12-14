@@ -21,11 +21,13 @@ import {
 import { formatRelativeTime } from '../lib/campusService';
 import { AssetImage } from './AssetImage';
 import { MediaRenderer } from './MediaRenderer';
+import { VerifiedBadge } from './VerifiedBadge';
 
 interface PostCardProps {
   post: CampusPost;
   currentUid: string;
   isAdmin?: boolean;
+  authorVerified?: boolean;
   userReaction?: ReactionType;
   isSaved: boolean;
   onReact: (post: CampusPost, nextReaction: ReactionType | null) => Promise<void>;
@@ -43,6 +45,7 @@ export const PostCard: React.FC<PostCardProps> = ({
   post,
   currentUid,
   isAdmin = false,
+  authorVerified = false,
   userReaction,
   isSaved,
   onReact,
@@ -157,9 +160,12 @@ export const PostCard: React.FC<PostCardProps> = ({
             className="w-10 h-10 rounded-full object-cover border border-slate-200 bg-slate-100 shrink-0 group-hover:scale-105 transition-transform"
           />
           <div className="min-w-0">
-            <div className="flex flex-wrap items-baseline gap-x-1.5 min-w-0">
-              <span className="font-semibold text-[15px] text-slate-900 group-hover:underline truncate">
-                {post.authorName}
+            <div className="flex flex-wrap items-center gap-x-1.5 min-w-0">
+              <span className="inline-flex items-center gap-1 min-w-0 max-w-full">
+                <span className="font-semibold text-[15px] text-slate-900 group-hover:underline truncate">
+                  {post.authorName}
+                </span>
+                {authorVerified && <VerifiedBadge size="xs" />}
               </span>
               {post.feeling && (
                 <span className="text-xs text-slate-500 font-medium truncate">

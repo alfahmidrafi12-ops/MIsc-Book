@@ -18,6 +18,7 @@
         "badgeIconUrl": { "type": "string", "maxLength": 500 },
         "visibility": { "type": "string", "enum": ["campus"] },
         "postsCount": { "type": "integer" },
+        "isVerified": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

@@ -28,6 +28,7 @@ import {
 } from '../lib/campusService';
 import { AssetImage } from './AssetImage';
 import { PWAInstallButton } from './PWAInstallButton';
+import { VerifiedBadge } from './VerifiedBadge';
 
 interface NavbarProps {
   activeTab: ActiveTab;
@@ -81,6 +82,10 @@ export const Navbar: React.FC<NavbarProps> = ({
   const logoTapRef = useRef<{ count: number; lastAt: number }>({ count: 0, lastAt: 0 });
 
   const unreadCount = notifications.filter((n) => !n.read).length;
+  const verifiedUids = new Set(
+    students.filter((s) => Boolean(s.isVerified)).map((s) => s.uid)
+  );
+  if (student.isVerified) verifiedUids.add(student.uid);
   const matchedStudents = searchQuery.trim()
     ? students.filter((s) => matchesStudentSearch(s, searchQuery)).slice(0, 6)
     : [];
@@ -195,8 +200,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                             className="w-9 h-9 rounded-full object-cover border border-[#E4E6EB] shrink-0"
                           />
                           <div className="min-w-0 flex-1">
-                            <p className="text-xs font-bold text-[#050505] truncate">
-                              {s.fullName}
+                            <p className="text-xs font-bold text-[#050505] flex items-center gap-1 min-w-0">
+                              <span className="truncate">{s.fullName}</span>
+                              {s.isVerified && <VerifiedBadge size="xs" />}
                             </p>
                             <p className="text-[11px] text-[#65676B] truncate">
                               <span className="font-mono-tabular text-[#1877F2] font-medium">
@@ -423,8 +429,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                               />
                               <div className="min-w-0 flex-1">
                                 <p className="text-xs text-[#050505] leading-snug">
-                                  <strong className="font-semibold text-[#050505]">
-                                    {n.actorName}
+                                  <strong className="font-semibold text-[#050505] inline-flex items-center gap-1 align-middle">
+                                    <span>{n.actorName}</span>
+                                    {verifiedUids.has(n.actorUid) && <VerifiedBadge size="xs" />}
                                   </strong>{' '}
                                   {n.type === 'like'
                                     ? 'reacted to your post'
@@ -564,8 +571,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                               className="w-8 h-8 rounded-full object-cover border border-[#E4E6EB] shrink-0"
                             />
                             <div className="min-w-0 flex-1">
-                              <p className="text-xs font-bold text-[#050505] truncate">
-                                {s.fullName}
+                              <p className="text-xs font-bold text-[#050505] flex items-center gap-1 min-w-0">
+                                <span className="truncate">{s.fullName}</span>
+                                {s.isVerified && <VerifiedBadge size="xs" />}
                               </p>
                               <p className="text-[11px] text-[#65676B] truncate">
                                 <span className="font-mono-tabular text-[#1877F2] font-medium">
