@@ -17,6 +17,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   onSignOut,
 }) => {
   const [fullName, setFullName] = useState(user.displayName || '');
+  const [username, setUsername] = useState('');
   const [schoolId, setSchoolId] = useState('');
   const [gradeClass, setGradeClass] = useState('');
   const [section, setSection] = useState('');
@@ -31,6 +32,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     try {
       const profile = await createStudentOnboarding(user, {
         fullName,
+        username,
         schoolId,
         gradeClass,
         section,
@@ -101,6 +103,37 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 placeholder="e.g., Arian Rahman"
                 className="w-full h-11 px-3.5 rounded-xl border border-[#E4E6EB] bg-[#F0F2F5]/60 text-sm text-[#050505] focus:outline-none focus:bg-white focus:border-[#1877F2]"
               />
+            </div>
+
+            <div>
+              <label
+                htmlFor="onb-username"
+                className="block text-xs font-semibold text-slate-700 mb-1.5"
+              >
+                Username (for Search)
+              </label>
+              <div className="relative">
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono-tabular text-slate-400 pointer-events-none">
+                  @
+                </span>
+                <input
+                  id="onb-username"
+                  type="text"
+                  maxLength={SCHEMA_LIMITS.usernameMax}
+                  value={username}
+                  onChange={(e) =>
+                    setUsername(
+                      e.target.value
+                        .replace(/^@+/, '')
+                        .toLowerCase()
+                        .replace(/\s+/g, '_')
+                        .replace(/[^a-z0-9_.]/g, '')
+                    )
+                  }
+                  placeholder="arian_rahman"
+                  className="w-full h-11 pl-8 pr-3.5 rounded-xl border border-[#E4E6EB] bg-[#F0F2F5]/60 text-sm font-mono-tabular text-[#050505] focus:outline-none focus:bg-white focus:border-[#1877F2]"
+                />
+              </div>
             </div>
 
             <div>

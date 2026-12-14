@@ -1,7 +1,330 @@
-import React, { useEffect, useState } from 'react';
-import { ExternalLink, Film, ImageOff, Loader2 } from 'lucide-react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { ExternalLink, Film, ImageOff, Loader2, Volume2, VolumeX } from 'lucide-react';
 import { getCachedMedia, loadMediaAssetUrl, parseVideoUrl } from '../lib/mediaPipeline';
 import { VideoSourceType } from '../types/campus';
+
+// Global sound preference: defaults to unmuted (sound ON) across all feed videos & reels.
+let globalMuted = false;
+let hasUserInteracted = false;
+const muteListeners = new Set<() => void>();
+
+function subscribeMute(listener: () => void): () => void {
+  muteListeners.add(listener);
+  return () => {
+    muteListeners.delete(listener);
+  };
+}
+
+function getGlobalMuted(): boolean {
+  return globalMuted;
+}
+
+export function setGlobalMuted(next: boolean): void {
+  if (globalMuted === next) return;
+  globalMuted = next;
+  muteListeners.forEach((fn) => fn());
+}
+
+if (typeof window !== 'undefined') {
+  const markInteracted = () => {
+    hasUserInteracted = true;
+  };
+  window.addEventListener('pointerdown', markInteracted, { capture: true, passive: true });
+  window.addEventListener('keydown', markInteracted, { capture: true, passive: true });
+}
+
+interface AutoPlayVideoProps {
+  src: string;
+  compact?: boolean;
+  verticalReel?: boolean;
+  soundControlClassName?: string;
+  onError: () => void;
+}
+
+const AutoPlayVideo: React.FC<AutoPlayVideoProps> = ({
+  src,
+  compact = false,
+  verticalReel = false,
+  soundControlClassName = 'top-3 right-3',
+  onError,
+}) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const lastProgrammaticMuteRef = useRef<{ value: boolean; at: number } | null>(null);
+  const userMutedPref = useSyncExternalStore(subscribeMute, getGlobalMuted);
+  const [inView, setInView] = useState<boolean>(verticalReel);
+  const [browserBlockedSound, setBrowserBlockedSound] = useState(false);
+
+  const setVideoMutedSafely = (video: HTMLVideoElement, nextMuted: boolean) => {
+    lastProgrammaticMuteRef.current = { value: nextMuted, at: Date.now() };
+    video.muted = nextMuted;
+    video.defaultMuted = nextMuted;
+    if (!nextMuted) {
+      video.volume = 1;
+    }
+  };
+
+  // Track viewport visibility for feed videos so only the active video plays
+  useEffect(() => {
+    if (verticalReel) {
+      setInView(true);
+      return;
+    }
+    const node = containerRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      setInView(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        setInView(entry.isIntersecting && entry.intersectionRatio >= 0.45);
+      },
+      { threshold: [0, 0.25, 0.45, 0.75] }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [verticalReel]);
+
+  // Attempt unmuted autoplay when visible; fall back to muted autoplay if browser blocks audio before first gesture
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    if (!inView) {
+      if (!video.paused) {
+        video.pause();
+      }
+      return;
+    }
+
+    let cancelled = false;
+
+    const startPlayback = async () => {
+      setVideoMutedSafely(video, userMutedPref);
+
+      try {
+        await video.play();
+        if (!cancelled) {
+          setBrowserBlockedSound(false);
+        }
+      } catch {
+        if (cancelled) return;
+        // Browser blocked unmuted autoplay before first interaction -> start muted immediately
+        setVideoMutedSafely(video, true);
+        setBrowserBlockedSound(true);
+        try {
+          await video.play();
+        } catch {
+          // Wait for explicit interaction if even muted autoplay is deferred
+        }
+      }
+    };
+
+    void startPlayback();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [inView, src, userMutedPref]);
+
+  // As soon as the user taps/clicks/presses anywhere on the page while sound was browser-blocked, unmute automatically
+  useEffect(() => {
+    if (!browserBlockedSound || userMutedPref || !inView) return;
+
+    const unlockSound = () => {
+      hasUserInteracted = true;
+      const video = videoRef.current;
+      if (!video) return;
+      setVideoMutedSafely(video, false);
+      setBrowserBlockedSound(false);
+      if (video.paused) {
+        void video.play().catch(() => {});
+      }
+    };
+
+    if (hasUserInteracted) {
+      // Retry on next micro-gesture if previous attempt happened mid-mount
+      window.addEventListener('pointerdown', unlockSound, { capture: true, once: true });
+      window.addEventListener('keydown', unlockSound, { capture: true, once: true });
+    } else {
+      window.addEventListener('pointerdown', unlockSound, { capture: true, once: true });
+      window.addEventListener('keydown', unlockSound, { capture: true, once: true });
+    }
+    return () => {
+      window.removeEventListener('pointerdown', unlockSound, { capture: true });
+      window.removeEventListener('keydown', unlockSound, { capture: true });
+    };
+  }, [browserBlockedSound, userMutedPref, inView]);
+
+  const effectiveMuted = userMutedPref || browserBlockedSound;
+
+  const handleToggleSound = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    hasUserInteracted = true;
+    const video = videoRef.current;
+    if (browserBlockedSound || userMutedPref) {
+      setGlobalMuted(false);
+      setBrowserBlockedSound(false);
+      if (video) {
+        setVideoMutedSafely(video, false);
+        if (video.paused) {
+          void video.play().catch(() => {});
+        }
+      }
+    } else {
+      setGlobalMuted(true);
+      if (video) {
+        setVideoMutedSafely(video, true);
+      }
+    }
+  };
+
+  return (
+    <div ref={containerRef} className="relative w-full h-full flex items-center justify-center">
+      <video
+        ref={videoRef}
+        src={src}
+        loop
+        controls
+        playsInline
+        preload="auto"
+        onLoadedMetadata={(e) => {
+          const el = e.currentTarget;
+          if (inView && !userMutedPref && !browserBlockedSound) {
+            setVideoMutedSafely(el, false);
+            if (el.paused) {
+              void el.play().catch(() => {
+                setVideoMutedSafely(el, true);
+                setBrowserBlockedSound(true);
+                void el.play().catch(() => {});
+              });
+            }
+          }
+        }}
+        onVolumeChange={(e) => {
+          const el = e.currentTarget;
+          const recent = lastProgrammaticMuteRef.current;
+          // Ignore volumechange events fired by our own programmatic mute/unmute calls
+          if (recent && recent.value === el.muted && Date.now() - recent.at < 250) {
+            return;
+          }
+          if (!el.muted) {
+            setBrowserBlockedSound(false);
+            setGlobalMuted(false);
+          } else {
+            setGlobalMuted(true);
+          }
+        }}
+        onError={onError}
+        className={`w-full ${
+          verticalReel ? 'h-full max-h-full' : compact ? 'max-h-72' : 'max-h-[540px]'
+        } object-contain mx-auto`}
+      />
+
+      <button
+        type="button"
+        onClick={handleToggleSound}
+        aria-label={effectiveMuted ? 'Turn video sound on' : 'Mute video sound'}
+        title={effectiveMuted ? 'Tap for sound' : 'Mute'}
+        className={`absolute ${soundControlClassName} z-20 inline-flex items-center gap-1.5 rounded-full backdrop-blur-md border transition-all shadow-md ${
+          browserBlockedSound && !userMutedPref
+            ? 'px-3 py-1.5 bg-[#1877F2]/95 border-white/30 text-white text-xs font-semibold animate-pulse'
+            : effectiveMuted
+              ? 'px-2.5 py-1.5 bg-black/70 hover:bg-black/85 border-white/25 text-white text-xs font-medium'
+              : 'w-9 h-9 justify-center bg-black/60 hover:bg-black/80 border-white/25 text-white'
+        }`}
+      >
+        {effectiveMuted ? (
+          <>
+            <VolumeX className="w-4 h-4 shrink-0" />
+            <span>{browserBlockedSound && !userMutedPref ? 'Tap for Sound' : 'Muted'}</span>
+          </>
+        ) : (
+          <Volume2 className="w-4 h-4 shrink-0" />
+        )}
+      </button>
+    </div>
+  );
+};
+
+interface AutoPlayIframeProps {
+  embedUrl: string;
+  title: string;
+  verticalReel?: boolean;
+}
+
+const AutoPlayYouTubeIframe: React.FC<AutoPlayIframeProps> = ({
+  embedUrl,
+  title,
+  verticalReel = false,
+}) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const userMutedPref = useSyncExternalStore(subscribeMute, getGlobalMuted);
+  const [shouldAutoPlay, setShouldAutoPlay] = useState<boolean>(verticalReel);
+
+  useEffect(() => {
+    if (verticalReel) {
+      setShouldAutoPlay(true);
+      return;
+    }
+    const node = containerRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        const visible = entry.isIntersecting && entry.intersectionRatio >= 0.55;
+        if (visible) {
+          setShouldAutoPlay(true);
+          iframeRef.current?.contentWindow?.postMessage(
+            JSON.stringify({ event: 'command', func: 'playVideo', args: '' }),
+            '*'
+          );
+          if (!userMutedPref) {
+            iframeRef.current?.contentWindow?.postMessage(
+              JSON.stringify({ event: 'command', func: 'unMute', args: '' }),
+              '*'
+            );
+            iframeRef.current?.contentWindow?.postMessage(
+              JSON.stringify({ event: 'command', func: 'setVolume', args: [100] }),
+              '*'
+            );
+          }
+        } else {
+          iframeRef.current?.contentWindow?.postMessage(
+            JSON.stringify({ event: 'command', func: 'pauseVideo', args: '' }),
+            '*'
+          );
+        }
+      },
+      { threshold: [0, 0.55] }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [verticalReel, userMutedPref]);
+
+  const sep = embedUrl.includes('?') ? '&' : '?';
+  const finalSrc = shouldAutoPlay
+    ? `${embedUrl}${sep}autoplay=1&mute=${userMutedPref ? 1 : 0}`
+    : embedUrl;
+
+  return (
+    <div ref={containerRef} className="w-full h-full">
+      <iframe
+        ref={iframeRef}
+        src={finalSrc}
+        title={title}
+        className="w-full h-full"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+        allowFullScreen
+      />
+    </div>
+  );
+};
 
 interface MediaRendererProps {
   kind: 'photo' | 'reel' | 'icon' | 'text';
@@ -13,6 +336,7 @@ interface MediaRendererProps {
   compact?: boolean;
   edgeToEdge?: boolean;
   verticalReel?: boolean;
+  soundControlClassName?: string;
 }
 
 export const MediaRenderer: React.FC<MediaRendererProps> = ({
@@ -25,6 +349,7 @@ export const MediaRenderer: React.FC<MediaRendererProps> = ({
   compact = false,
   edgeToEdge = false,
   verticalReel = false,
+  soundControlClassName = 'top-3 right-3',
 }) => {
   const [src, setSrc] = useState<string>(() =>
     mediaAssetId ? getCachedMedia(mediaAssetId) || '' : ''
@@ -101,16 +426,15 @@ export const MediaRenderer: React.FC<MediaRendererProps> = ({
         );
       }
       return (
-        <div className={`w-full overflow-hidden bg-slate-950 ${frameClass}`}>
-          <video
+        <div
+          className={`w-full ${verticalReel ? 'h-full' : ''} overflow-hidden bg-slate-950 ${frameClass}`}
+        >
+          <AutoPlayVideo
             src={src}
-            controls
-            playsInline
-            preload="metadata"
+            compact={compact}
+            verticalReel={verticalReel}
+            soundControlClassName={soundControlClassName}
             onError={() => setVideoFailed(true)}
-            className={`w-full ${
-              verticalReel ? 'h-full max-h-full' : compact ? 'max-h-72' : 'max-h-[540px]'
-            } object-contain mx-auto`}
           />
         </div>
       );
@@ -118,7 +442,18 @@ export const MediaRenderer: React.FC<MediaRendererProps> = ({
 
     if (externalVideoUrl) {
       const parsed = parseVideoUrl(externalVideoUrl);
-      if (parsed.type === 'youtube' || parsed.type === 'drive') {
+      if (parsed.type === 'youtube') {
+        return (
+          <div className={`w-full aspect-video overflow-hidden bg-slate-950 ${frameClass}`}>
+            <AutoPlayYouTubeIframe
+              embedUrl={parsed.embedUrl}
+              title={alt}
+              verticalReel={verticalReel}
+            />
+          </div>
+        );
+      }
+      if (parsed.type === 'drive') {
         return (
           <div className={`w-full aspect-video overflow-hidden bg-slate-950 ${frameClass}`}>
             <iframe
@@ -148,16 +483,15 @@ export const MediaRenderer: React.FC<MediaRendererProps> = ({
           );
         }
         return (
-          <div className={`w-full overflow-hidden bg-slate-950 ${frameClass}`}>
-            <video
+          <div
+            className={`w-full ${verticalReel ? 'h-full' : ''} overflow-hidden bg-slate-950 ${frameClass}`}
+          >
+            <AutoPlayVideo
               src={parsed.embedUrl}
-              controls
-              playsInline
-              preload="metadata"
+              compact={compact}
+              verticalReel={verticalReel}
+              soundControlClassName={soundControlClassName}
               onError={() => setVideoFailed(true)}
-              className={`w-full ${
-                verticalReel ? 'h-full max-h-full' : compact ? 'max-h-72' : 'max-h-[540px]'
-              } object-contain mx-auto`}
             />
             {!isServerVideo && !verticalReel && (
               <div className="bg-slate-900 px-3 py-1.5 flex items-center justify-between text-xs text-slate-300">

@@ -78,10 +78,69 @@ export async function fetchStudentProfile(uid: string): Promise<StudentProfile |
   }
 }
 
+export function normalizeUsername(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^@+/, '')
+    .toLowerCase()
+    .replace(/\s+/g, '_')
+    .replace(/[^a-z0-9_.]/g, '')
+    .replace(/_+/g, '_')
+    .replace(/^[_.]+|[_.]+$/g, '')
+    .slice(0, SCHEMA_LIMITS.usernameMax);
+}
+
+export function getStudentSearchHandle(
+  student: Pick<StudentProfile, 'username' | 'fullName' | 'schoolId'>
+): string {
+  if (student.username && student.username.trim()) {
+    return student.username.trim().toLowerCase();
+  }
+  const fromName = normalizeUsername(student.fullName || '');
+  if (fromName.length >= SCHEMA_LIMITS.usernameMin) return fromName;
+  return normalizeUsername(student.schoolId || '');
+}
+
+export function matchesStudentSearch(
+  student: Pick<StudentProfile, 'username' | 'fullName' | 'schoolId' | 'gradeClass' | 'section'>,
+  rawQuery: string
+): boolean {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return true;
+  const handleQuery = q.replace(/^@+/, '');
+  const savedUsername = (student.username || '').toLowerCase();
+  const fallbackHandle = getStudentSearchHandle(student);
+  return (
+    (Boolean(handleQuery) && savedUsername.includes(handleQuery)) ||
+    (Boolean(handleQuery) && fallbackHandle.includes(handleQuery)) ||
+    (student.fullName || '').toLowerCase().includes(q) ||
+    (student.schoolId || '').toLowerCase().includes(handleQuery || q) ||
+    (student.gradeClass || '').toLowerCase().includes(q) ||
+    (student.section || '').toLowerCase().includes(q)
+  );
+}
+
+async function isUsernameTaken(username: string, excludeUid?: string): Promise<boolean> {
+  if (!username) return false;
+  try {
+    const q = query(
+      collection(db, 'students'),
+      where('visibility', '==', 'campus'),
+      where('username', '==', username),
+      limit(3)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.some((d) => d.id !== excludeUid);
+  } catch {
+    return false;
+  }
+}
+
 export async function createStudentOnboarding(
   user: User,
   input: {
     fullName: string;
+    username?: string;
     schoolId: string;
     gradeClass: string;
     section: string;
@@ -104,6 +163,30 @@ export async function createStudentOnboarding(
     throw new Error('Please enter your Class or Grade.');
   }
 
+  let username = normalizeUsername(input.username || '');
+  if (input.username && input.username.trim().length > 0) {
+    if (
+      username.length < SCHEMA_LIMITS.usernameMin ||
+      !SCHEMA_LIMITS.usernamePattern.test(username)
+    ) {
+      throw new Error(
+        'Username must be 3–30 characters using lowercase letters, numbers, dots, or underscores.'
+      );
+    }
+    if (await isUsernameTaken(username, user.uid)) {
+      throw new Error('That username is already taken. Please pick another one.');
+    }
+  } else {
+    const base = normalizeUsername(fullName) || `student_${user.uid.slice(0, 6).toLowerCase()}`;
+    let candidate = base.length >= SCHEMA_LIMITS.usernameMin ? base : `${base}_${user.uid.slice(0, 4).toLowerCase()}`;
+    candidate = candidate.slice(0, SCHEMA_LIMITS.usernameMax);
+    if (await isUsernameTaken(candidate, user.uid)) {
+      const suffix = `_${Math.floor(10 + Math.random() * 89)}`;
+      candidate = `${candidate.slice(0, SCHEMA_LIMITS.usernameMax - suffix.length)}${suffix}`;
+    }
+    username = candidate;
+  }
+
   const avatarUrl = (user.photoURL || CAMPUS_LOGO_PATH).slice(0, 500);
 
   const path = `students/${user.uid}`;
@@ -112,6 +195,7 @@ export async function createStudentOnboarding(
     batch.set(doc(db, 'students', user.uid), {
       uid: user.uid,
       fullName,
+      username,
       schoolId,
       gradeClass,
       section,
@@ -146,6 +230,7 @@ export async function updateStudentProfile(
   current: StudentProfile,
   updates: {
     fullName: string;
+    username?: string;
     schoolId: string;
     gradeClass: string;
     section: string;
@@ -167,11 +252,34 @@ export async function updateStudentProfile(
     throw new Error('School ID can only use letters, numbers, hyphens, underscores, or #.');
   }
 
+  let nextUsername = current.username || '';
+  if (updates.username !== undefined) {
+    const rawTrimmed = updates.username.trim();
+    if (rawTrimmed === '') {
+      nextUsername = '';
+    } else {
+      const normalized = normalizeUsername(rawTrimmed);
+      if (
+        normalized.length < SCHEMA_LIMITS.usernameMin ||
+        !SCHEMA_LIMITS.usernamePattern.test(normalized)
+      ) {
+        throw new Error(
+          'Username must be 3–30 characters using lowercase letters, numbers, dots, or underscores.'
+        );
+      }
+      if (normalized !== (current.username || '') && (await isUsernameTaken(normalized, current.uid))) {
+        throw new Error('That username is already taken. Please pick another one.');
+      }
+      nextUsername = normalized;
+    }
+  }
+
   const path = `students/${current.uid}`;
   try {
     const batch = writeBatch(db);
     batch.update(doc(db, 'students', current.uid), {
       fullName,
+      username: nextUsername,
       schoolId,
       gradeClass,
       section,
@@ -188,6 +296,7 @@ export async function updateStudentProfile(
         ...current,
         ...updates,
         fullName,
+        username: nextUsername,
         schoolId,
         gradeClass,
         section,
@@ -248,6 +357,31 @@ export async function fetchStudentsDirectory(): Promise<StudentProfile[]> {
   }
 }
 
+export function subscribeStudentsDirectory(
+  onData: (students: StudentProfile[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const path = 'students';
+  const q = query(collection(db, 'students'), where('visibility', '==', 'campus'), limit(100));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs.map((d) => d.data() as StudentProfile);
+      list.sort((a, b) => a.fullName.localeCompare(b.fullName));
+      onData(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        if (onError && wrapped instanceof Error) {
+          onError(wrapped);
+        }
+      }
+    }
+  );
+}
+
 export async function createCampusPost(
   student: StudentProfile,
   payload: {
@@ -270,6 +404,7 @@ export async function createCampusPost(
       id: postId,
       authorUid: student.uid,
       authorName: student.fullName.slice(0, SCHEMA_LIMITS.fullNameMax),
+      authorUsername: (student.username || '').slice(0, SCHEMA_LIMITS.usernameMax),
       authorSchoolId: student.schoolId.slice(0, SCHEMA_LIMITS.schoolIdMax),
       authorGrade: `${student.gradeClass}${student.section ? ` · ${student.section}` : ''}`.slice(
         0,
@@ -969,12 +1104,15 @@ export function subscribeChatMessages(
 export async function sendDirectMessage(
   me: StudentProfile,
   recipientUid: string,
-  text: string
+  text: string,
+  mediaAssetId?: string
 ): Promise<string> {
   const cleanText = text.trim().slice(0, SCHEMA_LIMITS.chatMessageMax);
-  if (cleanText.length < SCHEMA_LIMITS.chatMessageMin) {
-    throw new Error('Please write a message first.');
+  const cleanMediaId = (mediaAssetId || '').trim().slice(0, 128);
+  if (cleanText.length < SCHEMA_LIMITS.chatMessageMin && !cleanMediaId) {
+    throw new Error('Please write a message or attach a photo first.');
   }
+  const threadPreview = cleanText || '📷 Sent a photo';
   const pairId = getFriendshipPairId(me.uid, recipientUid);
   const users: [string, string] = me.uid < recipientUid ? [me.uid, recipientUid] : [recipientUid, me.uid];
   const messageId = generateSafeId('msg');
@@ -992,6 +1130,7 @@ export async function sendDirectMessage(
       senderUid: me.uid,
       recipientUid,
       text: cleanText,
+      ...(cleanMediaId ? { mediaAssetId: cleanMediaId } : {}),
       createdAt: serverTimestamp(),
     });
 
@@ -1000,7 +1139,7 @@ export async function sendDirectMessage(
         id: pairId,
         users,
         lastMessageId: messageId,
-        lastMessageText: cleanText,
+        lastMessageText: threadPreview,
         lastMessageSenderUid: me.uid,
         lastMessageAt: serverTimestamp(),
         unreadByUid: recipientUid,
@@ -1016,7 +1155,7 @@ export async function sendDirectMessage(
           : 1;
       batch.update(threadRef, {
         lastMessageId: messageId,
-        lastMessageText: cleanText,
+        lastMessageText: threadPreview,
         lastMessageSenderUid: me.uid,
         lastMessageAt: serverTimestamp(),
         unreadByUid: recipientUid,
@@ -1032,7 +1171,7 @@ export async function sendDirectMessage(
       me,
       'message',
       pairId,
-      cleanText.slice(0, 90)
+      threadPreview.slice(0, 90)
     );
 
     return messageId;

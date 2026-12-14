@@ -39,6 +39,9 @@ export const FEELING_OPTIONS: string[] = [
 export const SCHEMA_LIMITS = {
   fullNameMin: 2,
   fullNameMax: 80,
+  usernameMin: 3,
+  usernameMax: 30,
+  usernamePattern: /^[a-z0-9_.]+$/,
   schoolIdMin: 2,
   schoolIdMax: 40,
   schoolIdPattern: /^[a-zA-Z0-9_\-#]+$/,
@@ -61,6 +64,7 @@ export const SCHEMA_LIMITS = {
 export interface StudentProfile {
   uid: string;
   fullName: string;
+  username?: string;
   schoolId: string;
   gradeClass: string;
   section: string;
@@ -79,6 +83,7 @@ export interface CampusPost {
   id: string;
   authorUid: string;
   authorName: string;
+  authorUsername?: string;
   authorSchoolId: string;
   authorGrade: string;
   authorAvatarUrl: string;
@@ -155,6 +160,7 @@ export interface ChatMessage {
   senderUid: string;
   recipientUid: string;
   text: string;
+  mediaAssetId?: string;
   createdAt: unknown;
 }
 

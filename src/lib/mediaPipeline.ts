@@ -23,6 +23,85 @@ export function generateSafeId(prefix = 'id'): string {
   return `${prefix}_${ts}_${rand}`.replace(/[^a-zA-Z0-9_\-]/g, '');
 }
 
+const IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'avif', 'heic', 'heif']);
+
+export function isValidImageFile(file: File): boolean {
+  if (file.type && file.type.toLowerCase().startsWith('image/')) return true;
+  const ext = file.name.split('.').pop()?.toLowerCase() || '';
+  return IMAGE_EXTENSIONS.has(ext);
+}
+
+export function compressCanvasToDataUrl(
+  canvas: HTMLCanvasElement,
+  options: { quality: number; preserveAlpha?: boolean }
+): { dataUrl: string; mimeType: string } {
+  const targetMime = options.preserveAlpha ? 'image/png' : 'image/webp';
+  let dataUrl = canvas.toDataURL(targetMime, options.quality);
+
+  if (dataUrl.length > SCHEMA_LIMITS.maxInlineDataUrlLength - 20000) {
+    dataUrl = canvas.toDataURL('image/jpeg', 0.76);
+  }
+
+  if (dataUrl.length > SCHEMA_LIMITS.maxInlineDataUrlLength - 10000) {
+    const smallerCanvas = document.createElement('canvas');
+    smallerCanvas.width = Math.max(1, Math.round(canvas.width * 0.72));
+    smallerCanvas.height = Math.max(1, Math.round(canvas.height * 0.72));
+    const sCtx = smallerCanvas.getContext('2d');
+    if (sCtx) {
+      sCtx.drawImage(canvas, 0, 0, smallerCanvas.width, smallerCanvas.height);
+      dataUrl = smallerCanvas.toDataURL('image/jpeg', 0.7);
+    }
+  }
+
+  if (dataUrl.length > SCHEMA_LIMITS.maxInlineDataUrlLength) {
+    throw new Error('Image is still too large after compression. Please pick a smaller file.');
+  }
+
+  return {
+    dataUrl,
+    mimeType: dataUrl.startsWith('data:image/png')
+      ? 'image/png'
+      : dataUrl.startsWith('data:image/webp')
+        ? 'image/webp'
+        : 'image/jpeg',
+  };
+}
+
+export function cropImageToDataUrl(
+  source: HTMLImageElement | HTMLCanvasElement,
+  crop: {
+    sx: number;
+    sy: number;
+    sw: number;
+    sh: number;
+    outputWidth: number;
+    outputHeight: number;
+    quality?: number;
+  }
+): { dataUrl: string; mimeType: string } {
+  const canvas = document.createElement('canvas');
+  canvas.width = crop.outputWidth;
+  canvas.height = crop.outputHeight;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Canvas image processing is unavailable in this browser.');
+  }
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(
+    source,
+    crop.sx,
+    crop.sy,
+    crop.sw,
+    crop.sh,
+    0,
+    0,
+    crop.outputWidth,
+    crop.outputHeight
+  );
+  return compressCanvasToDataUrl(canvas, { quality: crop.quality ?? 0.84 });
+}
+
 /**
  * Compresses an uploaded image or icon via Canvas into a compact WebP/PNG/JPEG data URL
  * strictly below the Firestore document safety cap.
@@ -31,7 +110,7 @@ export async function compressImageFile(
   file: File,
   options: { maxDim: number; quality: number; preserveAlpha?: boolean }
 ): Promise<{ dataUrl: string; mimeType: string }> {
-  if (!file.type.startsWith('image/')) {
+  if (!isValidImageFile(file)) {
     throw new Error('Please choose a valid image file (PNG, JPG, WebP, or GIF).');
   }
 
@@ -57,36 +136,10 @@ export async function compressImageFile(
     }
     ctx.drawImage(img, 0, 0, width, height);
 
-    const targetMime = options.preserveAlpha ? 'image/png' : 'image/webp';
-    let dataUrl = canvas.toDataURL(targetMime, options.quality);
-
-    if (dataUrl.length > SCHEMA_LIMITS.maxInlineDataUrlLength - 20000) {
-      dataUrl = canvas.toDataURL('image/jpeg', 0.72);
-    }
-
-    if (dataUrl.length > SCHEMA_LIMITS.maxInlineDataUrlLength - 10000) {
-      const smallerCanvas = document.createElement('canvas');
-      smallerCanvas.width = Math.max(1, Math.round(width * 0.7));
-      smallerCanvas.height = Math.max(1, Math.round(height * 0.7));
-      const sCtx = smallerCanvas.getContext('2d');
-      if (sCtx) {
-        sCtx.drawImage(canvas, 0, 0, smallerCanvas.width, smallerCanvas.height);
-        dataUrl = smallerCanvas.toDataURL('image/jpeg', 0.68);
-      }
-    }
-
-    if (dataUrl.length > SCHEMA_LIMITS.maxInlineDataUrlLength) {
-      throw new Error('Image is still too large after compression. Please pick a smaller file.');
-    }
-
-    return {
-      dataUrl,
-      mimeType: dataUrl.startsWith('data:image/png')
-        ? 'image/png'
-        : dataUrl.startsWith('data:image/webp')
-          ? 'image/webp'
-          : 'image/jpeg',
-    };
+    return compressCanvasToDataUrl(canvas, {
+      quality: options.quality,
+      preserveAlpha: options.preserveAlpha,
+    });
   } finally {
     URL.revokeObjectURL(bitmapUrl);
   }
@@ -165,10 +218,13 @@ async function compressVideoForFirestore(
 
   const objUrl = URL.createObjectURL(file);
   const video = document.createElement('video');
-  video.muted = true;
+  video.muted = false;
+  video.volume = 1;
   video.playsInline = true;
   video.preload = 'auto';
   video.src = objUrl;
+
+  let audioCtx: AudioContext | null = null;
 
   try {
     await new Promise<void>((resolve, reject) => {
@@ -190,7 +246,31 @@ async function compressVideoForFirestore(
       throw new Error('Canvas video processing is unavailable.');
     }
 
-    const stream = canvas.captureStream(24);
+    const canvasStream = canvas.captureStream(24);
+    const combinedTracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
+
+    // Preserve original audio silently during re-encoding when supported
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (AudioCtx) {
+        audioCtx = new AudioCtx();
+        if (audioCtx.state === 'suspended') {
+          await audioCtx.resume().catch(() => {});
+        }
+        const source = audioCtx.createMediaElementSource(video);
+        const dest = audioCtx.createMediaStreamDestination();
+        source.connect(dest);
+        dest.stream.getAudioTracks().forEach((track) => combinedTracks.push(track));
+      } else {
+        video.muted = true;
+      }
+    } catch {
+      video.muted = true;
+    }
+
+    const stream = new MediaStream(combinedTracks);
     const targetBitsPerSec = Math.max(
       140_000,
       Math.min(750_000, Math.floor((2_200_000 * 8) / maxSec))
@@ -219,7 +299,12 @@ async function compressVideoForFirestore(
     };
 
     recorder.start(250);
-    await video.play();
+    try {
+      await video.play();
+    } catch {
+      video.muted = true;
+      await video.play();
+    }
     rafId = requestAnimationFrame(drawFrame);
 
     await new Promise<void>((resolve) => {
@@ -245,6 +330,9 @@ async function compressVideoForFirestore(
     }
     return outBlob;
   } finally {
+    if (audioCtx) {
+      void audioCtx.close().catch(() => {});
+    }
     URL.revokeObjectURL(objUrl);
   }
 }
@@ -540,7 +628,7 @@ export function parseVideoUrl(rawUrl: string): ParsedVideoEmbed {
       if (videoId && /^[a-zA-Z0-9_\-]{6,20}$/.test(videoId)) {
         return {
           type: 'youtube',
-          embedUrl: `https://www.youtube.com/embed/${videoId}?rel=0`,
+          embedUrl: `https://www.youtube.com/embed/${videoId}?rel=0&playsinline=1&enablejsapi=1`,
         };
       }
     }

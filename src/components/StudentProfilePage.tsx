@@ -12,6 +12,7 @@ import {
   LogOut,
   MessageCircle,
   Pencil,
+  Trash2,
   UserCheck,
   UserMinus,
   UserPlus,
@@ -27,11 +28,12 @@ import {
   StudentProfile,
 } from '../types/campus';
 import { updateStudentProfile } from '../lib/campusService';
-import { compressImageFile, uploadImageAsset } from '../lib/mediaPipeline';
+import { uploadImageAsset } from '../lib/mediaPipeline';
 import { AssetImage } from './AssetImage';
 import { PostCard } from './PostCard';
 import { MediaRenderer } from './MediaRenderer';
 import { PWAInstallButton } from './PWAInstallButton';
+import { CropMode, ImageCropModal } from './ImageCropModal';
 
 type ProfileSubTab = 'posts' | 'photos' | 'reels' | 'friends';
 
@@ -92,12 +94,14 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
   const [subTab, setSubTab] = useState<ProfileSubTab>('posts');
   const [editOpen, setEditOpen] = useState(false);
   const [fullName, setFullName] = useState(profile.fullName);
+  const [username, setUsername] = useState(profile.username || '');
   const [schoolId, setSchoolId] = useState(profile.schoolId);
   const [gradeClass, setGradeClass] = useState(profile.gradeClass);
   const [section, setSection] = useState(profile.section);
   const [bio, setBio] = useState(profile.bio);
   const [saving, setSaving] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState<'avatar' | 'cover' | null>(null);
+  const [cropRequest, setCropRequest] = useState<{ target: CropMode; file: File } | null>(null);
   const [friendBusy, setFriendBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -128,6 +132,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
   const openEditModal = () => {
     setFullName(profile.fullName);
+    setUsername(profile.username || '');
     setSchoolId(profile.schoolId);
     setGradeClass(profile.gradeClass);
     setSection(profile.section);
@@ -136,20 +141,23 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     setEditOpen(true);
   };
 
-  const handlePhotoUpload = async (
-    target: 'avatar' | 'cover',
+  const handlePhotoSelect = (
+    target: CropMode,
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file || !isOwnProfile) return;
+    setError(null);
+    setCropRequest({ target, file });
+  };
+
+  const handleConfirmCroppedPhoto = async (compressed: { dataUrl: string; mimeType: string }) => {
+    if (!cropRequest || !isOwnProfile) return;
+    const target = cropRequest.target;
     setUploadingPhoto(target);
     setError(null);
     try {
-      const compressed = await compressImageFile(file, {
-        maxDim: target === 'cover' ? 1280 : 512,
-        quality: 0.8,
-      });
       const assetId = await uploadImageAsset(profile.uid, 'photo', compressed);
       const token = `asset:${assetId}`;
       const updated = await updateStudentProfile(profile, {
@@ -162,8 +170,33 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
         coverUrl: target === 'cover' ? token : profile.coverUrl,
       });
       onProfileUpdated(updated);
+      setCropRequest(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to upload image.');
+      const msg = err instanceof Error ? err.message : 'Unable to upload image.';
+      setError(msg);
+      throw new Error(msg);
+    } finally {
+      setUploadingPhoto(null);
+    }
+  };
+
+  const handleRemoveCover = async () => {
+    if (!isOwnProfile || !profile.coverUrl || uploadingPhoto) return;
+    setUploadingPhoto('cover');
+    setError(null);
+    try {
+      const updated = await updateStudentProfile(profile, {
+        fullName: profile.fullName,
+        schoolId: profile.schoolId,
+        gradeClass: profile.gradeClass,
+        section: profile.section,
+        bio: profile.bio,
+        avatarUrl: profile.avatarUrl,
+        coverUrl: '',
+      });
+      onProfileUpdated(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to remove cover photo.');
     } finally {
       setUploadingPhoto(null);
     }
@@ -176,6 +209,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     try {
       const updated = await updateStudentProfile(profile, {
         fullName,
+        username,
         schoolId,
         gradeClass,
         section,
@@ -224,16 +258,28 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
       {/* Facebook Profile Header Card */}
       <div className="fb-feed-card overflow-hidden">
         {/* Back Breadcrumb Bar */}
-        <div className="px-3 sm:px-4 py-2 border-b border-slate-100 flex items-center justify-between">
+        <div className="px-3 sm:px-4 py-2 border-b border-slate-100 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 px-2.5 min-h-[38px] rounded-lg hover:bg-slate-100 transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 px-2 min-h-[38px] rounded-lg hover:bg-slate-100 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
             Back to Feed
           </button>
-          <span className="text-xs font-mono-tabular text-slate-400">{profile.schoolId}</span>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-mono-tabular text-slate-400">{profile.schoolId}</span>
+            {isOwnProfile && (
+              <button
+                type="button"
+                onClick={() => void onSignOut()}
+                className="sm:hidden inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-rose-200 text-[11px] font-semibold text-[#E41E3F] hover:bg-rose-50 transition-colors"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Sign Out
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Cover Photo */}
@@ -248,21 +294,35 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent pointer-events-none" />
 
           {isOwnProfile && (
-            <label className="absolute bottom-3 right-3 px-3 sm:px-3.5 py-2 rounded-xl bg-white/95 hover:bg-white text-slate-900 text-[11px] sm:text-xs font-semibold shadow-md cursor-pointer inline-flex items-center gap-1.5 transition-transform active:scale-95 min-h-[36px]">
-              {uploadingPhoto === 'cover' ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Camera className="w-3.5 h-3.5" />
+            <div className="absolute bottom-3 right-3 z-20 flex items-center gap-2">
+              {profile.coverUrl && (
+                <button
+                  type="button"
+                  disabled={uploadingPhoto === 'cover'}
+                  onClick={() => void handleRemoveCover()}
+                  aria-label="Remove cover photo"
+                  title="Remove cover photo"
+                  className="w-10 h-10 sm:w-auto sm:px-3 sm:h-9 rounded-xl bg-black/55 hover:bg-rose-600 text-white text-xs font-semibold backdrop-blur-xs inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Remove</span>
+                </button>
               )}
-              <span className="sm:hidden">Edit Cover</span>
-              <span className="hidden sm:inline">Edit Cover Photo</span>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(e) => void handlePhotoUpload('cover', e)}
-                className="hidden"
-              />
-            </label>
+              <label className="px-3.5 min-h-[40px] sm:min-h-[36px] rounded-xl bg-white/95 hover:bg-white text-slate-900 text-xs font-semibold shadow-md cursor-pointer inline-flex items-center gap-1.5 transition-transform active:scale-95">
+                {uploadingPhoto === 'cover' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Camera className="w-3.5 h-3.5 text-[#1877F2]" />
+                )}
+                <span>{profile.coverUrl ? 'Edit Cover' : 'Add Cover Photo'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => handlePhotoSelect('cover', e)}
+                  className="hidden"
+                />
+              </label>
+            </div>
           )}
         </div>
 
@@ -278,18 +338,19 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                 />
                 {isOwnProfile && (
                   <label
-                    title="Update profile picture"
-                    className="absolute bottom-0 right-0 sm:bottom-1 sm:right-1 w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 border-2 border-white text-slate-800 flex items-center justify-center cursor-pointer shadow-sm"
+                    title="Upload and crop profile picture"
+                    aria-label="Upload and crop profile picture"
+                    className="absolute -bottom-0.5 -right-0.5 sm:bottom-1 sm:right-1 w-10 h-10 rounded-full bg-[#F0F2F5] hover:bg-[#E4E6EB] border-2 border-white text-[#050505] flex items-center justify-center cursor-pointer shadow-md transition-transform active:scale-95"
                   >
                     {uploadingPhoto === 'avatar' ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <Loader2 className="w-4 h-4 animate-spin text-[#1877F2]" />
                     ) : (
                       <Camera className="w-4 h-4" />
                     )}
                     <input
                       type="file"
                       accept="image/*"
-                      onChange={(e) => void handlePhotoUpload('avatar', e)}
+                      onChange={(e) => handlePhotoSelect('avatar', e)}
                       className="hidden"
                     />
                   </label>
@@ -297,10 +358,15 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
               </div>
 
               <div className="pb-1">
-                <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900">
+                <h1 className="font-display text-xl sm:text-3xl font-bold text-slate-900 leading-tight">
                   {profile.fullName}
                 </h1>
-                <p className="text-sm text-slate-600 mt-0.5">
+                {profile.username && (
+                  <p className="text-xs sm:text-sm font-mono-tabular font-semibold text-[#1877F2] mt-0.5">
+                    @{profile.username}
+                  </p>
+                )}
+                <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
                   {isOwnProfile && (
                     <>
                       <span className="font-semibold text-slate-800 font-mono-tabular">
@@ -318,14 +384,14 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
             </div>
 
             {/* Profile Buttons */}
-            <div className="flex flex-wrap items-center gap-2 pb-1">
+            <div className="w-full sm:w-auto pb-1">
               {isOwnProfile ? (
-                <>
+                <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
                   <motion.button
                     type="button"
                     whileTap={{ scale: 0.96 }}
                     onClick={() => onOpenCreate('photo')}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1877F2] text-white text-xs sm:text-sm font-semibold hover:bg-[#166FE5] shadow-xs transition-colors"
+                    className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#1877F2] text-white text-xs sm:text-sm font-semibold hover:bg-[#166FE5] shadow-xs transition-colors"
                   >
                     <Camera className="w-4 h-4" />
                     Add Post
@@ -334,7 +400,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     type="button"
                     whileTap={{ scale: 0.96 }}
                     onClick={openEditModal}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#E4E6EB] hover:bg-[#D8DADF] text-xs sm:text-sm font-semibold text-[#050505] transition-colors"
+                    className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#E4E6EB] hover:bg-[#D8DADF] text-xs sm:text-sm font-semibold text-[#050505] transition-colors"
                   >
                     <Pencil className="w-4 h-4" />
                     Edit Profile
@@ -343,31 +409,33 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     type="button"
                     whileTap={{ scale: 0.96 }}
                     onClick={() => void onSignOut()}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-rose-200 text-xs sm:text-sm font-semibold text-[#E41E3F] hover:bg-rose-50 transition-colors"
+                    className="hidden sm:inline-flex min-h-[42px] items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-rose-200 text-xs sm:text-sm font-semibold text-[#E41E3F] hover:bg-rose-50 transition-colors"
                   >
                     <LogOut className="w-4 h-4" />
                     Sign Out
                   </motion.button>
-                </>
+                </div>
               ) : !friendship ? (
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.96 }}
-                  disabled={friendBusy}
-                  onClick={() => void runFriendAction(() => onSendFriendRequest(profile.uid))}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#1877F2] text-white text-sm font-semibold hover:bg-[#166FE5] disabled:opacity-50 transition-colors"
-                >
-                  <UserPlus className="w-4 h-4" />
-                  Add Friend
-                </motion.button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.96 }}
+                    disabled={friendBusy}
+                    onClick={() => void runFriendAction(() => onSendFriendRequest(profile.uid))}
+                    className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-xl bg-[#1877F2] text-white text-sm font-semibold hover:bg-[#166FE5] disabled:opacity-50 transition-colors"
+                  >
+                    <UserPlus className="w-4 h-4" />
+                    Add Friend
+                  </motion.button>
+                </div>
               ) : friendship.status === 'accepted' ? (
-                <>
+                <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
                   {onMessageStudent && (
                     <motion.button
                       type="button"
                       whileTap={{ scale: 0.96 }}
                       onClick={() => onMessageStudent(profile)}
-                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1877F2] hover:bg-[#166FE5] text-white text-sm font-semibold transition-colors shadow-xs"
+                      className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#1877F2] hover:bg-[#166FE5] text-white text-sm font-semibold transition-colors shadow-xs"
                     >
                       <MessageCircle className="w-4 h-4" />
                       Message
@@ -378,45 +446,47 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     whileTap={{ scale: 0.96 }}
                     disabled={friendBusy}
                     onClick={() => void runFriendAction(() => onRemoveFriendship(friendship.id))}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#E7F3FF] text-[#1877F2] hover:bg-rose-50 hover:text-[#E41E3F] text-sm font-semibold transition-colors"
+                    className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#E7F3FF] text-[#1877F2] hover:bg-rose-50 hover:text-[#E41E3F] text-sm font-semibold transition-colors"
                   >
                     <UserCheck className="w-4 h-4" />
                     Friends
                   </motion.button>
-                </>
+                </div>
               ) : friendship.recipientUid === profile.uid ? (
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.96 }}
-                  disabled={friendBusy}
-                  onClick={() => void runFriendAction(() => onRemoveFriendship(friendship.id))}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#E4E6EB] text-[#050505] hover:bg-[#D8DADF] text-sm font-semibold transition-colors"
-                >
-                  <UserMinus className="w-4 h-4" />
-                  Cancel Request
-                </motion.button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.96 }}
+                    disabled={friendBusy}
+                    onClick={() => void runFriendAction(() => onRemoveFriendship(friendship.id))}
+                    className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#E4E6EB] text-[#050505] hover:bg-[#D8DADF] text-sm font-semibold transition-colors"
+                  >
+                    <UserMinus className="w-4 h-4" />
+                    Cancel Request
+                  </motion.button>
+                </div>
               ) : (
-                <>
+                <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
                   <motion.button
                     type="button"
                     whileTap={{ scale: 0.96 }}
                     disabled={friendBusy}
                     onClick={() => void runFriendAction(() => onAcceptFriendRequest(friendship))}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#1877F2] text-white text-sm font-semibold hover:bg-[#166FE5] transition-colors"
+                    className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#1877F2] text-white text-sm font-semibold hover:bg-[#166FE5] transition-colors"
                   >
                     <Check className="w-4 h-4" />
-                    Confirm Request
+                    Confirm
                   </motion.button>
                   <motion.button
                     type="button"
                     whileTap={{ scale: 0.96 }}
                     disabled={friendBusy}
                     onClick={() => void runFriendAction(() => onRemoveFriendship(friendship.id))}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#E4E6EB] text-[#050505] text-sm font-semibold hover:bg-[#D8DADF] transition-colors"
+                    className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#E4E6EB] text-[#050505] text-sm font-semibold hover:bg-[#D8DADF] transition-colors"
                   >
                     Delete
                   </motion.button>
-                </>
+                </div>
               )}
             </div>
           </div>
@@ -472,6 +542,16 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
             )}
 
             <div className="space-y-2.5 pt-2 border-t border-slate-100 text-sm text-slate-700">
+              {profile.username && (
+                <div className="flex items-center gap-2.5">
+                  <span className="w-4 text-center font-mono-tabular font-bold text-[#1877F2] shrink-0">
+                    @
+                  </span>
+                  <span>
+                    Username <strong className="font-mono-tabular">@{profile.username}</strong>
+                  </span>
+                </div>
+              )}
               <div className="flex items-center gap-2.5">
                 <IdCard className="w-4 h-4 text-slate-400 shrink-0" />
                 <span>
@@ -582,7 +662,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
             </div>
           )}
           {isOwnProfile && (
-            <div className="px-3 sm:px-0 empty:hidden">
+            <div className="empty:hidden">
               <PWAInstallButton variant="card" />
             </div>
           )}
@@ -610,7 +690,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
               )}
 
               {studentPosts.length === 0 ? (
-                <div className="bg-white sm:rounded-2xl border-y sm:border border-slate-200 p-10 text-center text-sm text-slate-500">
+                <div className="fb-feed-card p-10 text-center text-sm text-slate-500">
                   No posts shared yet.
                 </div>
               ) : (
@@ -640,7 +720,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           )}
 
           {subTab === 'photos' && (
-            <div className="fb-card p-5 space-y-4">
+            <div className="fb-feed-card p-4 sm:p-5 space-y-4">
               <h2 className="font-display text-lg font-bold text-slate-900">
                 Photos ({photoPosts.length})
               </h2>
@@ -674,7 +754,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           {subTab === 'reels' && (
             <div className="space-y-4">
               {reelPosts.length === 0 ? (
-                <div className="bg-white sm:rounded-2xl border-y sm:border border-slate-200 p-10 text-center space-y-2">
+                <div className="fb-feed-card p-10 text-center space-y-2">
                   <Clapperboard className="w-7 h-7 text-slate-400 mx-auto" />
                   <p className="text-sm text-slate-500">No reels uploaded yet.</p>
                 </div>
@@ -702,7 +782,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           )}
 
           {subTab === 'friends' && isOwnProfile && (
-            <div className="bg-white sm:rounded-2xl border-y sm:border border-slate-200/90 p-5 space-y-4">
+            <div className="fb-feed-card p-4 sm:p-5 space-y-4">
               <h2 className="font-display text-lg font-bold text-slate-900">
                 Friends ({acceptedFriends.length})
               </h2>
@@ -794,6 +874,61 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   </div>
                 )}
 
+                {/* Quick Profile Picture & Cover Photo Uploaders inside Edit Profile */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-2 border-b border-[#E4E6EB]">
+                  <div className="p-3 rounded-xl bg-[#F0F2F5]/75 border border-[#E4E6EB] flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <AssetImage
+                        src={profile.avatarUrl}
+                        alt={profile.fullName}
+                        className="w-11 h-11 rounded-full object-cover border border-white shadow-xs shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#050505]">Profile Photo</p>
+                        <p className="text-[11px] text-[#65676B] truncate">Crop &amp; upload PFP</p>
+                      </div>
+                    </div>
+                    <label className="px-3 min-h-[36px] rounded-lg bg-[#E7F3FF] hover:bg-[#1877F2] text-[#1877F2] hover:text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors shrink-0">
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>Upload</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => handlePhotoSelect('avatar', e)}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-[#F0F2F5]/75 border border-[#E4E6EB] flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-14 h-11 rounded-lg overflow-hidden bg-gradient-to-r from-[#1877F2] to-[#0E3F8A] shrink-0 border border-white shadow-xs">
+                        {profile.coverUrl && (
+                          <AssetImage
+                            src={profile.coverUrl}
+                            alt="Cover preview"
+                            className="w-full h-full object-cover"
+                          />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#050505]">Cover Photo</p>
+                        <p className="text-[11px] text-[#65676B] truncate">Banner &amp; crop</p>
+                      </div>
+                    </div>
+                    <label className="px-3 min-h-[36px] rounded-lg bg-[#E7F3FF] hover:bg-[#1877F2] text-[#1877F2] hover:text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors shrink-0">
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>{profile.coverUrl ? 'Change' : 'Add'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => handlePhotoSelect('cover', e)}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -808,6 +943,32 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                       onChange={(e) => setFullName(e.target.value)}
                       className="w-full h-10 px-3 rounded-xl border border-[#E4E6EB] text-sm focus:outline-none focus:border-[#1877F2]"
                     />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Username
+                    </label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-mono-tabular text-slate-400 pointer-events-none">
+                        @
+                      </span>
+                      <input
+                        type="text"
+                        maxLength={SCHEMA_LIMITS.usernameMax}
+                        value={username}
+                        onChange={(e) =>
+                          setUsername(
+                            e.target.value
+                              .replace(/^@+/, '')
+                              .toLowerCase()
+                              .replace(/\s+/g, '_')
+                              .replace(/[^a-z0-9_.]/g, '')
+                          )
+                        }
+                        placeholder="arian_rahman"
+                        className="w-full h-10 pl-7 pr-3 rounded-xl border border-[#E4E6EB] text-sm font-mono-tabular focus:outline-none focus:border-[#1877F2]"
+                      />
+                    </div>
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -881,6 +1042,17 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           </motion.div>
         )}
       </AnimatePresence>
+
+      <ImageCropModal
+        open={Boolean(cropRequest)}
+        mode={cropRequest?.target || 'avatar'}
+        file={cropRequest?.file || null}
+        saving={uploadingPhoto !== null}
+        onCancel={() => {
+          if (!uploadingPhoto) setCropRequest(null);
+        }}
+        onConfirm={handleConfirmCroppedPhoto}
+      />
     </motion.div>
   );
 };

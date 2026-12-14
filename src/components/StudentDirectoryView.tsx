@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { Friendship, StudentProfile } from '../types/campus';
-import { getFriendshipPairId } from '../lib/campusService';
+import { getFriendshipPairId, matchesStudentSearch } from '../lib/campusService';
 import { AssetImage } from './AssetImage';
 
 type FriendsFilterTab = 'all' | 'requests' | 'friends';
@@ -79,16 +79,9 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
   }, [friendships, students, currentUid]);
 
   const filteredStudents = useMemo(() => {
-    const q = query.trim().toLowerCase();
     const list = students.filter((s) => s.uid !== currentUid);
-    if (!q) return list;
-    return list.filter(
-      (s) =>
-        s.fullName.toLowerCase().includes(q) ||
-        s.schoolId.toLowerCase().includes(q) ||
-        s.gradeClass.toLowerCase().includes(q) ||
-        s.section.toLowerCase().includes(q)
-    );
+    if (!query.trim()) return list;
+    return list.filter((s) => matchesStudentSearch(s, query));
   }, [students, currentUid, query]);
 
   const runAction = async (pairId: string, fn: () => Promise<void>) => {
@@ -140,7 +133,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                 setQuery(e.target.value);
                 if (e.target.value.trim() && subTab !== 'all') setSubTab('all');
               }}
-              placeholder="Search classmates or ID..."
+              placeholder="Search @username, name, or ID..."
               className="w-full h-10 pl-10 pr-3.5 rounded-full border border-transparent bg-[#F0F2F5] text-sm text-[#050505] placeholder:text-[#65676B] focus:outline-none focus:bg-white focus:border-[#1877F2] focus:ring-2 focus:ring-[#1877F2]/15 transition-all"
             />
           </div>
@@ -296,7 +289,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                       delay: Math.min(idx * 0.025, 0.14),
                     }}
                     whileHover={{ y: -2 }}
-                    className="fb-card fb-card-hover p-4 flex items-center justify-between gap-3"
+                    className="fb-card fb-card-hover p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <button
                       type="button"
@@ -321,11 +314,11 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                         </p>
                       </div>
                     </button>
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
                         onClick={() => onMessageStudent(friend)}
-                        className="h-9 px-3 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors"
+                        className="flex-1 sm:flex-initial h-9 px-3.5 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
                       >
                         <MessageCircle className="w-3.5 h-3.5" />
                         <span>Message</span>
@@ -336,7 +329,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                         onClick={() => runAction(pairId, () => onRemoveFriendship(pairId))}
                         title="Unfriend"
                         aria-label="Unfriend"
-                        className="h-9 w-9 rounded-lg bg-[#E4E6EB] text-[#050505] hover:bg-rose-50 hover:text-rose-600 inline-flex items-center justify-center transition-colors"
+                        className="h-9 w-9 rounded-lg bg-[#E4E6EB] text-[#050505] hover:bg-rose-50 hover:text-rose-600 inline-flex items-center justify-center transition-colors shrink-0"
                       >
                         <UserCheck className="w-4 h-4" />
                       </button>
@@ -426,8 +419,14 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                             {s.fullName}
                           </h3>
                           <p className="text-xs text-[#65676B] truncate mt-0.5">
-                            <span className="font-mono-tabular">{s.schoolId}</span> ·{' '}
-                            {s.gradeClass}
+                            {s.username ? (
+                              <span className="font-mono-tabular text-[#1877F2] font-medium">
+                                @{s.username}
+                              </span>
+                            ) : (
+                              <span className="font-mono-tabular">{s.schoolId}</span>
+                            )}{' '}
+                            · {s.gradeClass}
                             {s.section ? ` · ${s.section}` : ''}
                           </p>
                         </button>

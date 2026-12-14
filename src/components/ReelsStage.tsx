@@ -161,7 +161,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
             else goPrev();
           }
         }}
-        className="lg:hidden relative h-[calc(100dvh-136px-env(safe-area-inset-bottom,0px))] min-h-[460px] rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 shadow-lg flex flex-col justify-center touch-pan-x"
+        className="lg:hidden relative h-[calc(100dvh-132px-env(safe-area-inset-bottom,0px))] min-h-[400px] rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 shadow-lg flex flex-col justify-center touch-pan-x"
       >
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
@@ -179,61 +179,63 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
               videoSourceType={currentReel.videoSourceType}
               alt={currentReel.caption || 'Reel'}
               verticalReel
+              soundControlClassName="top-16 right-3 z-30"
             />
           </motion.div>
         </AnimatePresence>
 
-        <div className="absolute top-0 inset-x-0 p-3 flex items-center justify-between bg-gradient-to-b from-black/70 to-transparent pointer-events-none z-10">
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs font-mono-tabular text-white/90 px-2.5 py-1 rounded-full bg-black/45 backdrop-blur-xs">
+        <div className="absolute top-0 inset-x-0 p-3 flex items-center justify-between gap-2 bg-gradient-to-b from-black/75 to-transparent pointer-events-none z-20">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="text-xs font-mono-tabular text-white/95 px-2.5 py-1 rounded-full bg-black/50 backdrop-blur-xs shrink-0">
               {activeIndex + 1} / {reels.length}
             </span>
-            <span className="inline-flex items-center gap-1 text-xs font-mono-tabular text-white/90 px-2.5 py-1 rounded-full bg-black/45 backdrop-blur-xs">
+            <span className="inline-flex items-center gap-1 text-xs font-mono-tabular text-white/95 px-2 py-1 rounded-full bg-black/50 backdrop-blur-xs shrink-0">
               <Eye className="w-3.5 h-3.5" />
               {currentReel.viewsCount || 0}
             </span>
             {currentReel.isBoosted && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-300 px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-xs">
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-300 px-2 py-1 rounded-full bg-black/55 backdrop-blur-xs shrink-0">
                 <Zap className="w-3 h-3 fill-amber-400" />
-                Featured
               </span>
             )}
           </div>
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.94 }}
-            onClick={onOpenCreateReel}
-            className="pointer-events-auto inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-semibold min-h-[36px] shadow-md transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            Add Reel
-          </motion.button>
+          <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
+            {reels.length > 1 && (
+              <>
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.9 }}
+                  onClick={goPrev}
+                  aria-label="Previous reel"
+                  className="w-9 h-9 rounded-full bg-black/50 text-white border border-white/15 flex items-center justify-center backdrop-blur-xs"
+                >
+                  <ChevronUp className="w-4 h-4" />
+                </motion.button>
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.9 }}
+                  onClick={goNext}
+                  aria-label="Next reel"
+                  className="w-9 h-9 rounded-full bg-black/50 text-white border border-white/15 flex items-center justify-center backdrop-blur-xs"
+                >
+                  <ChevronDown className="w-4 h-4" />
+                </motion.button>
+              </>
+            )}
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.94 }}
+              onClick={onOpenCreateReel}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-semibold min-h-[36px] shadow-md transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Add Reel
+            </motion.button>
+          </div>
         </div>
 
         {/* Floating Right Action Rail */}
-        <div className="absolute right-2.5 bottom-24 flex flex-col items-center gap-3 z-10">
-          {reels.length > 1 && (
-            <div className="flex flex-col gap-1.5 mb-1">
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.9 }}
-                onClick={goPrev}
-                aria-label="Previous reel"
-                className="w-11 h-11 rounded-full bg-black/55 text-white border border-white/15 flex items-center justify-center backdrop-blur-xs"
-              >
-                <ChevronUp className="w-5 h-5" />
-              </motion.button>
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.9 }}
-                onClick={goNext}
-                aria-label="Next reel"
-                className="w-11 h-11 rounded-full bg-black/55 text-white border border-white/15 flex items-center justify-center backdrop-blur-xs"
-              >
-                <ChevronDown className="w-5 h-5" />
-              </motion.button>
-            </div>
-          )}
+        <div className="absolute right-2.5 bottom-20 flex flex-col items-center gap-2.5 z-10">
 
           <div className="relative">
             <AnimatePresence>

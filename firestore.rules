@@ -78,12 +78,13 @@ service cloud.firestore {
         'avatarUrl', 'badgeIconId', 'badgeIconUrl', 'visibility',
         'postsCount', 'createdAt', 'updatedAt'
       ]) && data.keys().hasOnly([
-        'uid', 'fullName', 'schoolId', 'gradeClass', 'section', 'bio',
+        'uid', 'fullName', 'username', 'schoolId', 'gradeClass', 'section', 'bio',
         'avatarUrl', 'coverUrl', 'badgeIconId', 'badgeIconUrl', 'visibility',
         'postsCount', 'createdAt', 'updatedAt'
       ])
       && isValidId(data.uid)
       && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80
+      && (!('username' in data) || (data.username is string && (data.username == '' || (data.username.size() >= 3 && data.username.size() <= 30 && data.username.matches('^[a-z0-9_.]+$')))))
       && data.schoolId is string && data.schoolId.size() >= 2 && data.schoolId.size() <= 40 && data.schoolId.matches('^[a-zA-Z0-9_\\-#]+$')
       && data.gradeClass is string && data.gradeClass.size() >= 1 && data.gradeClass.size() <= 40
       && data.section is string && data.section.size() <= 30
@@ -114,7 +115,7 @@ service cloud.firestore {
         'visibility', 'likesCount', 'commentsCount', 'sharesCount',
         'createdAt', 'updatedAt'
       ]) && data.keys().hasOnly([
-        'id', 'authorUid', 'authorName', 'authorSchoolId', 'authorGrade',
+        'id', 'authorUid', 'authorName', 'authorUsername', 'authorSchoolId', 'authorGrade',
         'authorAvatarUrl', 'authorBadgeUrl', 'kind', 'caption', 'feeling',
         'mediaAssetId', 'externalVideoUrl', 'videoSourceType', 'attachedIconUrl',
         'visibility', 'likesCount', 'viewsCount', 'commentsCount', 'sharesCount',
@@ -123,6 +124,7 @@ service cloud.firestore {
       && isValidId(data.id)
       && isValidId(data.authorUid)
       && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 80
+      && (!('authorUsername' in data) || (data.authorUsername is string && data.authorUsername.size() <= 30))
       && data.authorSchoolId is string && data.authorSchoolId.size() >= 2 && data.authorSchoolId.size() <= 40
       && data.authorGrade is string && data.authorGrade.size() >= 1 && data.authorGrade.size() <= 40
       && data.authorAvatarUrl is string && data.authorAvatarUrl.size() <= 500
@@ -257,7 +259,7 @@ service cloud.firestore {
       return data.keys().hasAll([
         'id', 'chatId', 'users', 'senderUid', 'recipientUid', 'text', 'createdAt'
       ]) && data.keys().hasOnly([
-        'id', 'chatId', 'users', 'senderUid', 'recipientUid', 'text', 'createdAt'
+        'id', 'chatId', 'users', 'senderUid', 'recipientUid', 'text', 'mediaAssetId', 'createdAt'
       ])
       && data.id == messageId
       && isValidId(data.id)
@@ -271,7 +273,9 @@ service cloud.firestore {
       && data.senderUid in data.users
       && data.recipientUid in data.users
       && data.senderUid != data.recipientUid
-      && data.text is string && data.text.size() >= 1 && data.text.size() <= 1000
+      && (!('mediaAssetId' in data) || (data.mediaAssetId is string && data.mediaAssetId.size() <= 128 && (data.mediaAssetId == '' || isValidId(data.mediaAssetId))))
+      && data.text is string && data.text.size() <= 1000
+      && (data.text.size() >= 1 || ('mediaAssetId' in data && data.mediaAssetId is string && data.mediaAssetId.size() >= 1))
       && data.createdAt is timestamp;
     }
 
@@ -362,7 +366,7 @@ service cloud.firestore {
           isAdmin() ||
           (isOwner(uid) && (
             (incoming().diff(existing()).affectedKeys().hasOnly([
-              'fullName', 'schoolId', 'gradeClass', 'section', 'bio',
+              'fullName', 'username', 'schoolId', 'gradeClass', 'section', 'bio',
               'avatarUrl', 'coverUrl', 'badgeIconId', 'badgeIconUrl', 'updatedAt'
             ]))
             ||

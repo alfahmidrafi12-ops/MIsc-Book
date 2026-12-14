@@ -44,6 +44,7 @@ import {
   fetchAdminUsers,
   formatRelativeTime,
   grantAdminRole,
+  matchesStudentSearch,
   revokeAdminRole,
 } from '../lib/campusService';
 import { AssetImage } from './AssetImage';
@@ -501,26 +502,22 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
   const filteredPosts = useMemo(() => {
     const q = postQuery.trim().toLowerCase();
+    const cleanQ = q.replace(/^@+/, '');
     return posts.filter((p) => {
       if (postKindFilter !== 'all' && p.kind !== postKindFilter) return false;
       if (!q) return true;
       return (
         (p.authorName || '').toLowerCase().includes(q) ||
-        (p.authorSchoolId || '').toLowerCase().includes(q) ||
+        (Boolean(cleanQ) && (p.authorUsername || '').toLowerCase().includes(cleanQ)) ||
+        (p.authorSchoolId || '').toLowerCase().includes(cleanQ || q) ||
         (p.caption || '').toLowerCase().includes(q)
       );
     });
   }, [posts, postQuery, postKindFilter]);
 
   const filteredStudents = useMemo(() => {
-    const q = studentQuery.trim().toLowerCase();
-    if (!q) return students;
-    return students.filter(
-      (s) =>
-        (s.fullName || '').toLowerCase().includes(q) ||
-        (s.schoolId || '').toLowerCase().includes(q) ||
-        (s.gradeClass || '').toLowerCase().includes(q)
-    );
+    if (!studentQuery.trim()) return students;
+    return students.filter((s) => matchesStudentSearch(s, studentQuery));
   }, [students, studentQuery]);
 
   const adminUidSet = useMemo(() => new Set(adminRecords.map((a) => a.uid)), [adminRecords]);
@@ -663,6 +660,28 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   <div className="py-8 flex items-center justify-center gap-2 text-sm text-[#65676B]">
                     <Loader2 className="w-4 h-4 animate-spin text-[#1877F2]" />
                     Checking security configuration...
+                  </div>
+                ) : !serverApiAvailable ? (
+                  <div className="space-y-4">
+                    <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
+                      This static deployment does not run the local Node admin server, so Admin
+                      access is verified automatically via your Campus Admin Google account (no
+                      passcode needed).
+                    </div>
+                    <div className="p-3 rounded-xl bg-[#F0F2F5] border border-[#E4E6EB] text-xs text-[#65676B]">
+                      Signed in as <span className="font-semibold text-[#050505]">{user.email}</span>.
+                      Ask an existing Campus Admin to grant your account admin access, or sign in
+                      with the primary admin Google account.
+                    </div>
+                    <div className="flex items-center justify-end">
+                      <button
+                        type="button"
+                        onClick={onClose}
+                        className="px-4 py-2 rounded-xl bg-[#1877F2] hover:bg-[#166FE5] text-white text-sm font-semibold"
+                      >
+                        Close
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <form onSubmit={handleUnlockOrBootstrap} className="space-y-4">

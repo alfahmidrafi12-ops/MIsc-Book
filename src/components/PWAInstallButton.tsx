@@ -192,9 +192,9 @@ export const OfflineIndicator: React.FC = () => {
   if (isOnline) return null;
 
   return (
-    <div className="fixed bottom-20 md:bottom-5 left-3 right-3 sm:right-auto sm:left-5 z-50 inline-flex items-center gap-2 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xl">
+    <div className="fixed bottom-[74px] md:bottom-5 left-2.5 right-16 sm:right-auto sm:left-5 z-40 inline-flex items-center gap-2 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xl">
       <WifiOff className="w-4 h-4 shrink-0" />
-      <span>Offline Mode — Showing cached app shell</span>
+      <span className="truncate">Offline Mode — Cached shell</span>
     </div>
   );
 };

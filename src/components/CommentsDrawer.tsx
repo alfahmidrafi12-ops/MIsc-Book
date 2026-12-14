@@ -135,10 +135,12 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
                 </div>
               ) : (
                 comments.map((comment, idx) => {
-                  const avatar =
+                  const liveAuthor =
                     comment.authorUid === student.uid
-                      ? student.avatarUrl
-                      : studentsByUid[comment.authorUid]?.avatarUrl || '';
+                      ? student
+                      : studentsByUid[comment.authorUid];
+                  const avatar = liveAuthor?.avatarUrl || '';
+                  const displayName = liveAuthor?.fullName || comment.authorName;
                   return (
                     <motion.div
                       key={comment.id}
@@ -154,17 +156,17 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
                       <div className="flex items-start gap-2.5 min-w-0">
                         <AssetImage
                           src={avatar}
-                          alt={comment.authorName}
+                          alt={displayName}
                           className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
                         />
                         <div className="min-w-0">
                           <div className="bg-[#F0F2F5] rounded-2xl px-3.5 py-2">
                             <div className="flex flex-wrap items-center gap-1.5 text-xs">
                               <span className="font-semibold text-slate-900">
-                                {comment.authorName}
+                                {displayName}
                               </span>
                               <span className="font-mono-tabular text-slate-500">
-                                {comment.authorSchoolId}
+                                {liveAuthor?.schoolId || comment.authorSchoolId}
                               </span>
                             </div>
                             <p className="text-sm text-slate-800 mt-0.5 break-words">

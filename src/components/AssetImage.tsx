@@ -32,6 +32,7 @@ export const AssetImage: React.FC<AssetImageProps> = ({
       setResolved(cached);
       return;
     }
+    setResolved('');
     loadMediaAssetUrl(assetId)
       .then((dataUrl) => {
         if (active && dataUrl) setResolved(dataUrl);

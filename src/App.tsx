@@ -24,11 +24,12 @@ import {
   checkIsFirestoreAdmin,
   deleteCampusPost,
   fetchStudentProfile,
-  fetchStudentsDirectory,
   fetchUserReactionsForPosts,
+  getStudentSearchHandle,
   incrementPostView,
   markAllNotificationsRead,
   markNotificationRead,
+  matchesStudentSearch,
   removeFriendship,
   sendFriendRequest,
   setPostReaction,
@@ -40,6 +41,7 @@ import {
   subscribeFriendships,
   subscribeNotifications,
   subscribeSavedPostIds,
+  subscribeStudentsDirectory,
   toggleSavePost,
   updatePostCaption,
 } from './lib/campusService';
@@ -79,6 +81,39 @@ type ToastState = {
   actionLabel?: string;
   onAction?: () => void;
 };
+
+function playIncomingMessageChime() {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
+    const now = ctx.currentTime;
+    const notes = [880, 1174.66];
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+      gain.gain.setValueAtTime(0.0001, now + idx * 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.045, now + idx * 0.08 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.08 + 0.16);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.08);
+      osc.stop(now + idx * 0.08 + 0.17);
+    });
+    window.setTimeout(() => {
+      void ctx.close().catch(() => {});
+    }, 450);
+  } catch {
+    // Non-blocking sound chime
+  }
+}
 
 function CampusWorkspace() {
   const [authReady, setAuthReady] = useState(false);
@@ -120,7 +155,9 @@ function CampusWorkspace() {
   const [lightbox, setLightbox] = useState<{ src: string; title: string } | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const [chatsSnapshotReady, setChatsSnapshotReady] = useState(false);
   const viewedPostsRef = useRef<Set<string>>(new Set());
+  const seenThreadMsgIdsRef = useRef<Map<string, string> | null>(null);
 
   useEffect(() => {
     const onScroll = () => {
@@ -130,17 +167,20 @@ function CampusWorkspace() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  const showToast = (msg: string, action?: { label: string; onClick: () => void }) => {
-    const next: ToastState = {
-      message: msg,
-      actionLabel: action?.label,
-      onAction: action?.onClick,
-    };
-    setToast(next);
-    setTimeout(() => {
-      setToast((prev) => (prev === next ? null : prev));
-    }, 3800);
-  };
+  const showToast = useCallback(
+    (msg: string, action?: { label: string; onClick: () => void }) => {
+      const next: ToastState = {
+        message: msg,
+        actionLabel: action?.label,
+        onAction: action?.onClick,
+      };
+      setToast(next);
+      setTimeout(() => {
+        setToast((prev) => (prev === next ? null : prev));
+      }, 4500);
+    },
+    []
+  );
 
   const handleRecordReelView = useCallback((postId: string) => {
     if (viewedPostsRef.current.has(postId)) return;
@@ -171,6 +211,8 @@ function CampusWorkspace() {
         setIsFirestoreAdmin(false);
         setAdminOpen(false);
         setAdminToken(null);
+        setChatsSnapshotReady(false);
+        seenThreadMsgIdsRef.current = null;
         setAuthReady(true);
       }
     });
@@ -217,17 +259,48 @@ function CampusWorkspace() {
       }
     );
 
+    setChatsSnapshotReady(false);
+    seenThreadMsgIdsRef.current = null;
+
     const unsubSaved = subscribeSavedPostIds(user.uid, setSavedPostIds);
     const unsubFriends = subscribeFriendships(user.uid, setFriendships);
-    const unsubChats = subscribeChatThreads(user.uid, setChatThreads);
+    const unsubChats = subscribeChatThreads(user.uid, (threads) => {
+      setChatThreads(threads);
+      setChatsSnapshotReady(true);
+    });
     const unsubNotifs = subscribeNotifications(user.uid, setNotifications);
     const unsubAnn = subscribeAnnouncements(setAnnouncements);
 
     setStudentsLoading(true);
-    fetchStudentsDirectory()
-      .then(setStudentsList)
-      .catch(() => {})
-      .finally(() => setStudentsLoading(false));
+    const unsubStudents = subscribeStudentsDirectory(
+      (list) => {
+        setStudentsList(list);
+        setStudentsLoading(false);
+        const ownFresh = list.find((s) => s.uid === user.uid);
+        if (ownFresh) {
+          setStudent((prev) => {
+            if (
+              !prev ||
+              prev.avatarUrl !== ownFresh.avatarUrl ||
+              prev.coverUrl !== ownFresh.coverUrl ||
+              prev.fullName !== ownFresh.fullName ||
+              prev.username !== ownFresh.username ||
+              prev.schoolId !== ownFresh.schoolId ||
+              prev.gradeClass !== ownFresh.gradeClass ||
+              prev.section !== ownFresh.section ||
+              prev.bio !== ownFresh.bio ||
+              prev.postsCount !== ownFresh.postsCount
+            ) {
+              return ownFresh;
+            }
+            return prev;
+          });
+        }
+      },
+      () => {
+        setStudentsLoading(false);
+      }
+    );
 
     return () => {
       unsubPosts();
@@ -236,6 +309,7 @@ function CampusWorkspace() {
       unsubChats();
       unsubNotifs();
       unsubAnn();
+      unsubStudents();
     };
   }, [authReady, user?.uid, student?.uid]);
 
@@ -257,8 +331,60 @@ function CampusWorkspace() {
     studentsList.forEach((s) => {
       map[s.uid] = s;
     });
+    if (student) {
+      map[student.uid] = {
+        ...(map[student.uid] || {}),
+        ...student,
+      };
+    }
     return map;
-  }, [studentsList]);
+  }, [studentsList, student]);
+
+  const livePosts = useMemo(() => {
+    return posts.map((p) => {
+      const author = studentsByUid[p.authorUid];
+      if (!author) return p;
+      const nextAvatar = author.avatarUrl || p.authorAvatarUrl;
+      const nextName = author.fullName || p.authorName;
+      const nextUsername = author.username || p.authorUsername || '';
+      const nextSchoolId = author.schoolId || p.authorSchoolId;
+      const nextGrade = `${author.gradeClass}${author.section ? ` · ${author.section}` : ''}`;
+      if (
+        nextAvatar === p.authorAvatarUrl &&
+        nextName === p.authorName &&
+        nextUsername === (p.authorUsername || '') &&
+        nextSchoolId === p.authorSchoolId &&
+        nextGrade === p.authorGrade
+      ) {
+        return p;
+      }
+      return {
+        ...p,
+        authorAvatarUrl: nextAvatar,
+        authorName: nextName,
+        authorUsername: nextUsername,
+        authorSchoolId: nextSchoolId,
+        authorGrade: nextGrade || p.authorGrade,
+      };
+    });
+  }, [posts, studentsByUid]);
+
+  const liveNotifications = useMemo(() => {
+    return notifications.map((n) => {
+      const actor = studentsByUid[n.actorUid];
+      if (!actor) return n;
+      const nextAvatar = actor.avatarUrl || n.actorAvatarUrl;
+      const nextName = actor.fullName || n.actorName;
+      if (nextAvatar === n.actorAvatarUrl && nextName === n.actorName) {
+        return n;
+      }
+      return {
+        ...n,
+        actorAvatarUrl: nextAvatar,
+        actorName: nextName,
+      };
+    });
+  }, [notifications, studentsByUid]);
 
   const incomingRequests = useMemo(
     () =>
@@ -278,16 +404,90 @@ function CampusWorkspace() {
     );
   }, [friendships, user]);
 
-  const unreadMessagesCount = useMemo(
+  const unreadMessageThreads = useMemo(
     () =>
       user
-        ? chatThreads.reduce(
-            (sum, t) => (t.unreadByUid === user.uid ? sum + (t.unreadCount || 0) : sum),
-            0
-          )
-        : 0,
+        ? chatThreads.filter((t) => t.unreadByUid === user.uid && (t.unreadCount || 0) > 0)
+        : [],
     [chatThreads, user]
   );
+
+  const unreadMessagesCount = useMemo(
+    () => unreadMessageThreads.reduce((sum, t) => sum + (t.unreadCount || 0), 0),
+    [unreadMessageThreads]
+  );
+
+  const unreadNotificationsCount = useMemo(
+    () => liveNotifications.filter((n) => !n.read).length,
+    [liveNotifications]
+  );
+
+  // Detect new incoming messages in real time to show a pop-up Reply alert + soft tone
+  useEffect(() => {
+    if (!user || !chatsSnapshotReady) return;
+
+    const prevMap = seenThreadMsgIdsRef.current;
+    const nextMap = new Map<string, string>();
+    chatThreads.forEach((t) => {
+      nextMap.set(t.id, t.lastMessageId);
+    });
+
+    if (prevMap === null) {
+      seenThreadMsgIdsRef.current = nextMap;
+      return;
+    }
+
+    const newlyArrived = chatThreads.filter(
+      (t) =>
+        t.lastMessageId &&
+        prevMap.get(t.id) !== t.lastMessageId &&
+        t.unreadByUid === user.uid &&
+        t.lastMessageSenderUid !== user.uid
+    );
+
+    seenThreadMsgIdsRef.current = nextMap;
+
+    for (const thread of newlyArrived) {
+      const senderUid = thread.lastMessageSenderUid;
+      const isViewingThisChat =
+        activeTab === 'messages' && selectedChatUid === senderUid;
+      if (isViewingThisChat) continue;
+
+      const sender = studentsByUid[senderUid];
+      const senderName = sender?.fullName || 'New message';
+      showToast(`${senderName}: ${thread.lastMessageText}`, {
+        label: 'Reply',
+        onClick: () => {
+          setSelectedChatUid(senderUid);
+          setActiveTab('messages');
+        },
+      });
+      playIncomingMessageChime();
+      break;
+    }
+  }, [user, chatsSnapshotReady, chatThreads, activeTab, selectedChatUid, studentsByUid, showToast]);
+
+  // Update browser tab title with live unread count
+  useEffect(() => {
+    if (unreadMessagesCount > 0) {
+      document.title = `(${unreadMessagesCount}) New Message · MISC Students Book`;
+    } else if (unreadNotificationsCount > 0) {
+      document.title = `(${unreadNotificationsCount}) MISC Students Book`;
+    } else {
+      document.title = 'MISC Students Book';
+    }
+  }, [unreadMessagesCount, unreadNotificationsCount]);
+
+  // Auto-mark message bell notifications as read when reading that friend's chat
+  useEffect(() => {
+    if (!user || activeTab !== 'messages' || !selectedChatUid) return;
+    const unreadMsgNotifIds = notifications
+      .filter((n) => !n.read && n.type === 'message' && n.actorUid === selectedChatUid)
+      .map((n) => n.id);
+    if (unreadMsgNotifIds.length > 0) {
+      void markAllNotificationsRead(user.uid, unreadMsgNotifIds);
+    }
+  }, [user, activeTab, selectedChatUid, notifications]);
 
   const handleGoogleSignIn = async () => {
     setAuthError(null);
@@ -466,7 +666,7 @@ function CampusWorkspace() {
       return;
     }
     if (notif.postId) {
-      const target = posts.find((p) => p.id === notif.postId);
+      const target = livePosts.find((p) => p.id === notif.postId);
       if (target) {
         if (target.kind === 'reel') setActiveTab('reels');
         else setCommentsPost(target);
@@ -476,25 +676,60 @@ function CampusWorkspace() {
 
   const filteredPosts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return posts.filter((p) => {
+    const cleanQ = q.replace(/^@+/, '');
+    return livePosts.filter((p) => {
       if (feedFilter !== 'all' && p.kind !== feedFilter) return false;
       if (!q) return true;
+      const author = studentsByUid[p.authorUid];
+      const handleMatch =
+        Boolean(cleanQ) &&
+        ((p.authorUsername || '').toLowerCase().includes(cleanQ) ||
+          (author ? getStudentSearchHandle(author).includes(cleanQ) : false));
       return (
+        handleMatch ||
         (p.authorName || '').toLowerCase().includes(q) ||
-        (p.authorSchoolId || '').toLowerCase().includes(q) ||
+        (p.authorSchoolId || '').toLowerCase().includes(cleanQ || q) ||
         (p.caption || '').toLowerCase().includes(q)
       );
     });
-  }, [posts, feedFilter, searchQuery]);
+  }, [livePosts, feedFilter, searchQuery, studentsByUid]);
+
+  const matchingSearchStudents = useMemo(() => {
+    if (!searchQuery.trim()) return [];
+    return studentsList.filter((s) => matchesStudentSearch(s, searchQuery)).slice(0, 6);
+  }, [studentsList, searchQuery]);
 
   const savedPosts = useMemo(
-    () => posts.filter((p) => savedPostIds.has(p.id)),
-    [posts, savedPostIds]
+    () => livePosts.filter((p) => savedPostIds.has(p.id)),
+    [livePosts, savedPostIds]
   );
 
-  const reelsOnly = useMemo(() => posts.filter((p) => p.kind === 'reel'), [posts]);
+  const reelsOnly = useMemo(() => livePosts.filter((p) => p.kind === 'reel'), [livePosts]);
 
-  const activeProfile = profileTarget || student;
+  const activeCommentsPost = useMemo(
+    () =>
+      commentsPost
+        ? livePosts.find((p) => p.id === commentsPost.id) || commentsPost
+        : null,
+    [commentsPost, livePosts]
+  );
+
+  const activeSharePost = useMemo(
+    () =>
+      sharePost ? livePosts.find((p) => p.id === sharePost.id) || sharePost : null,
+    [sharePost, livePosts]
+  );
+
+  const activeStoryPosts = useMemo(() => {
+    if (!storyViewer) return [];
+    return storyViewer.stories.map(
+      (s) => livePosts.find((p) => p.id === s.id) || s
+    );
+  }, [storyViewer, livePosts]);
+
+  const activeProfile = profileTarget
+    ? studentsByUid[profileTarget.uid] || profileTarget
+    : student;
 
   if (!authReady || profileLoading) {
     return (
@@ -537,7 +772,7 @@ function CampusWorkspace() {
   }
 
   return (
-    <div className="min-h-screen pb-20 md:pb-10">
+    <div className="min-h-screen">
       <Navbar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -546,6 +781,8 @@ function CampusWorkspace() {
         isAdmin={isFirestoreAdmin}
         onOpenAdmin={() => setAdminOpen(true)}
         student={student}
+        students={studentsList}
+        onSelectStudent={openProfilePage}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         pendingRequestsCount={incomingRequests.length}
@@ -571,15 +808,21 @@ function CampusWorkspace() {
           await removeFriendship(pairId);
           showToast('Friend request removed.');
         }}
-        notifications={notifications}
+        notifications={liveNotifications}
         onNotificationClick={handleNotificationClick}
         onMarkAllRead={() => {
-          const unreadIds = notifications.filter((n) => !n.read).map((n) => n.id);
+          const unreadIds = liveNotifications.filter((n) => !n.read).map((n) => n.id);
           void markAllNotificationsRead(user.uid, unreadIds);
         }}
       />
 
-      <main className="max-w-7xl mx-auto px-0 sm:px-6 lg:px-8 pt-2.5 sm:pt-5 pb-24 md:pb-10">
+      <main
+        className={`max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 pt-2.5 sm:pt-5 ${
+          activeTab === 'messages' || activeTab === 'reels'
+            ? 'pb-[68px] md:pb-6'
+            : 'pb-[84px] md:pb-10'
+        }`}
+      >
         <AnimatePresence mode="wait">
           {activeTab === 'feed' && (
             <motion.div
@@ -706,17 +949,66 @@ function CampusWorkspace() {
 
               {/* Facebook Center Feed Stream */}
               <section className="lg:col-span-6 w-full max-w-[640px] mx-auto space-y-3 sm:space-y-4">
-                <div className="lg:hidden px-3 sm:px-0 empty:hidden">
-                  <PWAInstallButton variant="card" />
-                </div>
+                {unreadMessageThreads.length > 0 && (
+                  <div className="lg:hidden">
+                    {(() => {
+                      const latestThread = unreadMessageThreads[0];
+                      const sender = studentsByUid[latestThread.lastMessageSenderUid];
+                      return (
+                        <div className="bg-[#E7F3FF] border border-[#1877F2]/30 rounded-2xl p-3 shadow-xs flex items-center justify-between gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedChatUid(latestThread.lastMessageSenderUid);
+                              setActiveTab('messages');
+                            }}
+                            className="flex items-center gap-2.5 min-w-0 text-left flex-1"
+                          >
+                            <div className="relative shrink-0">
+                              <AssetImage
+                                src={sender?.avatarUrl || ''}
+                                alt={sender?.fullName || 'Friend'}
+                                className="w-10 h-10 rounded-full object-cover border border-[#1877F2]/30 bg-white"
+                              />
+                              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#E41E3F] text-white text-[10px] font-bold font-mono-tabular flex items-center justify-center border-2 border-[#E7F3FF]">
+                                {unreadMessagesCount > 9 ? '9+' : unreadMessagesCount}
+                              </span>
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-[#050505] truncate">
+                                {sender
+                                  ? `${sender.fullName} sent a message`
+                                  : `${unreadMessagesCount} new message${unreadMessagesCount === 1 ? '' : 's'}`}
+                              </p>
+                              <p className="text-[11px] text-[#1877F2] font-medium truncate">
+                                {latestThread.lastMessageText}
+                              </p>
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedChatUid(latestThread.lastMessageSenderUid);
+                              setActiveTab('messages');
+                            }}
+                            className="h-9 px-3 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-semibold shrink-0 transition-colors"
+                          >
+                            Reply
+                          </button>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
+
                 {announcements.length > 0 && (
-                  <div className="lg:hidden px-3 sm:px-0">
-                    <div className="bg-white border border-[#E4E6EB] rounded-2xl p-3.5 shadow-xs flex items-start gap-3">
+                  <div className="lg:hidden">
+                    <div className="fb-feed-card p-3 flex items-start gap-2.5">
                       <span className="w-8 h-8 rounded-xl bg-[#E7F3FF] text-[#1877F2] flex items-center justify-center shrink-0">
                         <Megaphone className="w-4 h-4" />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-bold text-slate-900">
+                        <p className="text-xs font-bold text-slate-900 truncate">
                           {announcements[0].title}
                         </p>
                         <p className="text-xs text-slate-600 line-clamp-2 mt-0.5">
@@ -728,8 +1020,8 @@ function CampusWorkspace() {
                 )}
 
                 {incomingRequests.length > 0 && (
-                  <div className="lg:hidden px-3 sm:px-0">
-                    <div className="bg-white border border-[#1877F2]/25 rounded-2xl p-3.5 shadow-xs space-y-2.5">
+                  <div className="lg:hidden">
+                    <div className="bg-white border border-[#1877F2]/25 rounded-2xl p-3 shadow-xs space-y-2">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <span className="w-7 h-7 rounded-full bg-[#E7F3FF] text-[#1877F2] flex items-center justify-center">
@@ -754,17 +1046,17 @@ function CampusWorkspace() {
                           return (
                             <div
                               key={req.id}
-                              className="flex items-center justify-between gap-2.5 p-2 rounded-xl bg-[#F0F2F5]/75"
+                              className="flex items-center justify-between gap-2 p-2 rounded-xl bg-[#F0F2F5]/75"
                             >
                               <button
                                 type="button"
                                 onClick={() => openProfilePage(requester)}
-                                className="flex items-center gap-2.5 min-w-0 text-left flex-1"
+                                className="flex items-center gap-2 min-w-0 text-left flex-1"
                               >
                                 <AssetImage
                                   src={requester.avatarUrl}
                                   alt={requester.fullName}
-                                  className="w-10 h-10 rounded-full object-cover border border-[#E4E6EB] shrink-0"
+                                  className="w-9 h-9 rounded-full object-cover border border-[#E4E6EB] shrink-0"
                                 />
                                 <div className="min-w-0">
                                   <p className="text-xs font-bold text-[#050505] truncate">
@@ -775,7 +1067,7 @@ function CampusWorkspace() {
                                   </p>
                                 </div>
                               </button>
-                              <div className="flex items-center gap-1.5 shrink-0">
+                              <div className="flex items-center gap-1 shrink-0">
                                 <button
                                   type="button"
                                   onClick={async () => {
@@ -785,16 +1077,16 @@ function CampusWorkspace() {
                                       onClick: () => openChatWithStudent(requester),
                                     });
                                   }}
-                                  className="h-9 px-3 rounded-lg bg-[#1877F2] text-white text-xs font-semibold hover:bg-[#166FE5] inline-flex items-center gap-1"
+                                  className="h-8 px-2.5 rounded-lg bg-[#1877F2] text-white text-[11px] font-semibold hover:bg-[#166FE5] inline-flex items-center gap-1"
                                 >
-                                  <Check className="w-3.5 h-3.5" />
+                                  <Check className="w-3 h-3" />
                                   Confirm
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => void removeFriendship(req.id)}
                                   aria-label="Decline friend request"
-                                  className="h-9 px-2.5 rounded-lg bg-[#E4E6EB] text-[#050505] text-xs font-semibold hover:bg-[#D8DADF]"
+                                  className="h-8 px-2 rounded-lg bg-[#E4E6EB] text-[#050505] text-[11px] font-semibold hover:bg-[#D8DADF]"
                                 >
                                   Delete
                                 </button>
@@ -809,7 +1101,7 @@ function CampusWorkspace() {
 
                 <StoriesStrip
                   student={student}
-                  posts={posts}
+                  posts={livePosts}
                   onCreateStoryOrReel={() => handleOpenCreate('reel')}
                   onSelectStoryIndex={(idx, items) =>
                     setStoryViewer({ stories: items, index: idx })
@@ -873,7 +1165,7 @@ function CampusWorkspace() {
                 </div>
 
                 {/* Animated Feed Filter Switcher + Mobile Saved Shortcut */}
-                <div className="px-3 sm:px-0 flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1 p-1 rounded-xl bg-white border border-[#E4E6EB] w-fit overflow-x-auto no-scrollbar">
                     {(
                       [
@@ -888,7 +1180,7 @@ function CampusWorkspace() {
                           key={f.id}
                           type="button"
                           onClick={() => setFeedFilter(f.id)}
-                          className={`relative px-3.5 min-h-[34px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                          className={`relative px-3 sm:px-3.5 min-h-[34px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                             active ? 'text-[#1877F2]' : 'text-[#65676B] hover:text-[#050505]'
                           }`}
                         >
@@ -931,9 +1223,57 @@ function CampusWorkspace() {
                   </div>
                 </div>
 
+                <div className="lg:hidden empty:hidden">
+                  <PWAInstallButton variant="card" />
+                </div>
+
+                {searchQuery.trim().length > 0 && matchingSearchStudents.length > 0 && (
+                  <div className="fb-feed-card p-3.5 sm:p-4 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-display text-sm font-bold text-[#050505]">
+                        Matching Students ({matchingSearchStudents.length})
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('friends')}
+                        className="text-xs font-semibold text-[#1877F2] hover:underline"
+                      >
+                        Browse Directory
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {matchingSearchStudents.map((s) => (
+                        <button
+                          key={s.uid}
+                          type="button"
+                          onClick={() => openProfilePage(s)}
+                          className="p-2 rounded-xl bg-[#F0F2F5]/75 hover:bg-[#E7F3FF] flex items-center gap-2.5 text-left transition-colors"
+                        >
+                          <AssetImage
+                            src={s.avatarUrl}
+                            alt={s.fullName}
+                            className="w-10 h-10 rounded-full object-cover border border-[#E4E6EB] shrink-0"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-bold text-[#050505] truncate">
+                              {s.fullName}
+                            </p>
+                            <p className="text-[11px] text-[#65676B] truncate">
+                              <span className="font-mono-tabular text-[#1877F2] font-medium">
+                                @{getStudentSearchHandle(s)}
+                              </span>{' '}
+                              · {s.gradeClass}
+                            </p>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {/* Posts Feed */}
                 {postsLoading ? (
-                  <div className="space-y-3 px-3 sm:px-0">
+                  <div className="space-y-3">
                     {[1, 2].map((n) => (
                       <div
                         key={n}
@@ -1174,7 +1514,6 @@ function CampusWorkspace() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className="px-2 sm:px-0"
             >
               <ReelsStage
                 reels={reelsOnly}
@@ -1201,7 +1540,6 @@ function CampusWorkspace() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className="px-3 sm:px-0"
             >
               <StudentDirectoryView
                 currentUid={user.uid}
@@ -1244,7 +1582,6 @@ function CampusWorkspace() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className="px-2 sm:px-0"
             >
               <MessagesView
                 currentStudent={student}
@@ -1264,6 +1601,7 @@ function CampusWorkspace() {
                   await removeFriendship(pairId);
                   showToast('Friend request removed.');
                 }}
+                onLightboxImage={(src, title) => setLightbox({ src, title })}
                 onToast={showToast}
               />
             </motion.div>
@@ -1276,7 +1614,7 @@ function CampusWorkspace() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className="max-w-2xl mx-auto px-0 sm:px-0 space-y-4"
+              className="max-w-2xl mx-auto space-y-3 sm:space-y-4"
             >
               <div className="fb-feed-card p-4 sm:p-5 flex items-center justify-between gap-3">
                 <div>
@@ -1333,7 +1671,7 @@ function CampusWorkspace() {
               profile={activeProfile}
               currentUid={user.uid}
               isAdmin={isFirestoreAdmin}
-              studentPosts={posts.filter((p) => p.authorUid === activeProfile.uid)}
+              studentPosts={livePosts.filter((p) => p.authorUid === activeProfile.uid)}
               allStudents={studentsList}
               friendships={friendships}
               userReactions={userReactions}
@@ -1397,7 +1735,7 @@ function CampusWorkspace() {
       />
 
       <CommentsDrawer
-        post={commentsPost}
+        post={activeCommentsPost}
         student={student}
         studentsByUid={studentsByUid}
         onClose={() => setCommentsPost(null)}
@@ -1411,14 +1749,14 @@ function CampusWorkspace() {
       />
 
       <ShareModal
-        post={sharePost}
+        post={activeSharePost}
         student={student}
         onClose={() => setSharePost(null)}
         onShareSuccess={(msg) => showToast(msg)}
       />
 
       <StoryViewerModal
-        stories={storyViewer?.stories || []}
+        stories={activeStoryPosts}
         initialIndex={storyViewer ? storyViewer.index : null}
         onClose={() => setStoryViewer(null)}
         onOpenAuthor={handleOpenAuthor}
@@ -1433,7 +1771,7 @@ function CampusWorkspace() {
         isFirestoreAdmin={isFirestoreAdmin}
         adminToken={adminToken}
         onAdminTokenChange={setAdminToken}
-        posts={posts}
+        posts={livePosts}
         students={studentsList}
         announcements={announcements}
         onClose={() => setAdminOpen(false)}
@@ -1492,7 +1830,7 @@ function CampusWorkspace() {
             transition={{ type: 'spring', stiffness: 420, damping: 28 }}
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
             aria-label="Back to top"
-            className="fixed bottom-20 md:bottom-6 left-3 sm:left-6 z-30 w-11 h-11 rounded-full bg-white/95 backdrop-blur-md border border-[#E4E6EB] text-[#050505] hover:text-[#1877F2] shadow-lg flex items-center justify-center transition-colors"
+            className="fixed bottom-[74px] md:bottom-6 right-3 md:left-6 md:right-auto z-30 w-10 h-10 md:w-11 md:h-11 rounded-full bg-white/95 backdrop-blur-md border border-[#E4E6EB] text-[#050505] hover:text-[#1877F2] shadow-lg flex items-center justify-center transition-colors"
           >
             <ArrowUp className="w-4 h-4" />
           </motion.button>
@@ -1504,11 +1842,11 @@ function CampusWorkspace() {
       <AnimatePresence>
         {toast && (
           <motion.div
-            initial={{ opacity: 0, y: 16, scale: 0.95 }}
+            initial={{ opacity: 0, y: -12, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 12, scale: 0.95 }}
+            exit={{ opacity: 0, y: -10, scale: 0.96 }}
             transition={{ type: 'spring', stiffness: 400, damping: 28 }}
-            className="fixed bottom-20 md:bottom-6 inset-x-3 sm:inset-x-auto sm:right-6 z-50 bg-[#050505] text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center justify-between gap-3 text-sm font-medium"
+            className="fixed top-16 md:top-auto md:bottom-6 inset-x-2.5 sm:inset-x-auto sm:right-6 z-50 bg-[#050505]/95 backdrop-blur-md text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center justify-between gap-3 text-xs sm:text-sm font-medium max-w-md sm:max-w-sm"
           >
             <span className="flex items-center gap-2 min-w-0">
               <CheckCircle2 className="w-4 h-4 text-[#45BD62] shrink-0" />

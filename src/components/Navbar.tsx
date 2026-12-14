@@ -21,7 +21,11 @@ import {
   StudentNotification,
   StudentProfile,
 } from '../types/campus';
-import { formatRelativeTime } from '../lib/campusService';
+import {
+  formatRelativeTime,
+  getStudentSearchHandle,
+  matchesStudentSearch,
+} from '../lib/campusService';
 import { AssetImage } from './AssetImage';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -33,6 +37,8 @@ interface NavbarProps {
   isAdmin?: boolean;
   onOpenAdmin?: () => void;
   student: StudentProfile;
+  students?: StudentProfile[];
+  onSelectStudent?: (student: StudentProfile) => void;
   searchQuery: string;
   onSearchChange: (q: string) => void;
   pendingRequestsCount: number;
@@ -53,6 +59,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   isAdmin = false,
   onOpenAdmin,
   student,
+  students = [],
+  onSelectStudent,
   searchQuery,
   onSearchChange,
   pendingRequestsCount,
@@ -66,11 +74,16 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const [notifOpen, setNotifOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [desktopSearchOpen, setDesktopSearchOpen] = useState(false);
   const [busyNotifPairId, setBusyNotifPairId] = useState<string | null>(null);
   const notifRef = useRef<HTMLDivElement>(null);
+  const desktopSearchRef = useRef<HTMLDivElement>(null);
   const logoTapRef = useRef<{ count: number; lastAt: number }>({ count: 0, lastAt: 0 });
 
   const unreadCount = notifications.filter((n) => !n.read).length;
+  const matchedStudents = searchQuery.trim()
+    ? students.filter((s) => matchesStudentSearch(s, searchQuery)).slice(0, 6)
+    : [];
 
   const handleBrandClick = () => {
     onSelectTab('feed');
@@ -89,6 +102,9 @@ export const Navbar: React.FC<NavbarProps> = ({
     const handleOutside = (e: MouseEvent) => {
       if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
         setNotifOpen(false);
+      }
+      if (desktopSearchRef.current && !desktopSearchRef.current.contains(e.target as Node)) {
+        setDesktopSearchOpen(false);
       }
     };
     document.addEventListener('mousedown', handleOutside);
@@ -128,9 +144,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                 src={CAMPUS_LOGO_PATH}
                 alt="MISC Students Book"
                 referrerPolicy="no-referrer"
-                className="w-9 h-9 rounded-xl object-cover shadow-xs shrink-0 group-hover:scale-105 transition-transform duration-300"
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl object-cover shadow-xs shrink-0 group-hover:scale-105 transition-transform duration-300"
               />
-              <span className="font-display text-lg font-extrabold tracking-tight text-[#1877F2] sm:hidden whitespace-nowrap">
+              <span className="font-display text-base sm:text-lg font-extrabold tracking-tight text-[#1877F2] sm:hidden whitespace-nowrap truncate">
                 MISC Book
               </span>
               <span className="hidden sm:inline font-display text-lg font-extrabold tracking-tight text-[#1877F2] truncate">
@@ -138,15 +154,63 @@ export const Navbar: React.FC<NavbarProps> = ({
               </span>
             </motion.button>
 
-            <div className="hidden xl:flex items-center relative w-64 ml-2">
+            <div className="hidden xl:flex items-center relative w-72 ml-2" ref={desktopSearchRef}>
               <Search className="w-4 h-4 text-[#65676B] absolute left-3.5 pointer-events-none" />
               <input
                 type="search"
                 value={searchQuery}
-                onChange={(e) => onSearchChange(e.target.value)}
-                placeholder="Search MISC Students Book"
+                onFocus={() => setDesktopSearchOpen(true)}
+                onChange={(e) => {
+                  onSearchChange(e.target.value);
+                  setDesktopSearchOpen(true);
+                }}
+                placeholder="Search @username, name, or posts..."
                 className="w-full h-9 pl-9 pr-3.5 rounded-full bg-[#F0F2F5] border border-transparent text-xs text-[#050505] placeholder:text-[#65676B] transition-all duration-200 focus:outline-none focus:bg-white focus:border-[#E4E6EB] focus:ring-2 focus:ring-[#1877F2]/20"
               />
+              {desktopSearchOpen && searchQuery.trim().length > 0 && onSelectStudent && (
+                <div className="absolute top-full left-0 right-0 mt-2 bg-white border border-[#E4E6EB] rounded-2xl shadow-2xl overflow-hidden z-50">
+                  <div className="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between text-[11px] font-semibold text-[#65676B]">
+                    <span>Matching Students</span>
+                    <span className="font-mono-tabular">{matchedStudents.length}</span>
+                  </div>
+                  {matchedStudents.length === 0 ? (
+                    <div className="px-3.5 py-4 text-xs text-slate-500 text-center">
+                      No matching usernames or students found.
+                    </div>
+                  ) : (
+                    <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                      {matchedStudents.map((s) => (
+                        <button
+                          key={s.uid}
+                          type="button"
+                          onClick={() => {
+                            setDesktopSearchOpen(false);
+                            onSelectStudent(s);
+                          }}
+                          className="w-full px-3.5 py-2.5 flex items-center gap-2.5 hover:bg-[#F0F2F5]/75 text-left transition-colors"
+                        >
+                          <AssetImage
+                            src={s.avatarUrl}
+                            alt={s.fullName}
+                            className="w-9 h-9 rounded-full object-cover border border-[#E4E6EB] shrink-0"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-bold text-[#050505] truncate">
+                              {s.fullName}
+                            </p>
+                            <p className="text-[11px] text-[#65676B] truncate">
+                              <span className="font-mono-tabular text-[#1877F2] font-medium">
+                                @{getStudentSearchHandle(s)}
+                              </span>{' '}
+                              · {s.gradeClass}
+                            </p>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -229,21 +293,32 @@ export const Navbar: React.FC<NavbarProps> = ({
               type="button"
               whileTap={{ scale: 0.92 }}
               onClick={() => onSelectTab('messages')}
-              aria-label="Messages"
-              title="Messages"
+              aria-label={
+                unreadMessagesCount > 0
+                  ? `Messages (${unreadMessagesCount} unread)`
+                  : 'Messages'
+              }
+              title={
+                unreadMessagesCount > 0
+                  ? `${unreadMessagesCount} unread message${unreadMessagesCount === 1 ? '' : 's'}`
+                  : 'Messages'
+              }
               className={`relative w-10 h-10 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-colors shrink-0 ${
                 activeTab === 'messages'
-                  ? 'bg-[#E7F3FF] text-[#1877F2]'
-                  : 'bg-[#E4E6EB]/85 hover:bg-[#D8DADF] text-[#050505]'
+                  ? 'bg-[#1877F2] text-white shadow-xs'
+                  : unreadMessagesCount > 0
+                    ? 'bg-[#E7F3FF] text-[#1877F2] ring-2 ring-[#1877F2]/30 hover:bg-[#DBEAFE]'
+                    : 'bg-[#E4E6EB]/85 hover:bg-[#D8DADF] text-[#050505]'
               }`}
             >
               <MessageCircle className="w-4 h-4" />
               {unreadMessagesCount > 0 && (
                 <motion.span
-                  initial={{ scale: 0 }}
+                  key={unreadMessagesCount}
+                  initial={{ scale: 0.5 }}
                   animate={{ scale: 1 }}
-                  transition={{ type: 'spring', stiffness: 500, damping: 22 }}
-                  className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#E41E3F] text-white text-[10px] font-bold font-mono-tabular flex items-center justify-center border-2 border-white"
+                  transition={{ type: 'spring', stiffness: 520, damping: 20 }}
+                  className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#E41E3F] text-white text-[10px] font-bold font-mono-tabular flex items-center justify-center border-2 border-white shadow-xs"
                 >
                   {unreadMessagesCount > 9 ? '9+' : unreadMessagesCount}
                 </motion.span>
@@ -433,7 +508,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               whileTap={{ scale: 0.92 }}
               onClick={onOpenMyProfile}
               aria-label="Open your profile"
-              className={`w-10 h-10 sm:w-9 sm:h-9 rounded-full overflow-hidden border-2 bg-slate-100 shrink-0 transition-colors ${
+              className={`hidden md:block w-9 h-9 rounded-full overflow-hidden border-2 bg-slate-100 shrink-0 transition-colors ${
                 activeTab === 'profile' ? 'border-[#1877F2]' : 'border-[#E4E6EB]'
               }`}
             >
@@ -456,15 +531,55 @@ export const Navbar: React.FC<NavbarProps> = ({
               transition={{ duration: 0.18 }}
               className="xl:hidden overflow-hidden border-t border-[#E4E6EB] bg-white"
             >
-              <div className="px-3 pb-2.5 pt-2">
+              <div className="px-3 pb-2.5 pt-2 space-y-2">
                 <input
                   type="search"
                   autoFocus
                   value={searchQuery}
                   onChange={(e) => onSearchChange(e.target.value)}
-                  placeholder="Search students, posts, or School ID..."
+                  placeholder="Search @username, name, or ID..."
                   className="w-full h-9 px-3.5 rounded-full bg-[#F0F2F5] text-sm text-[#050505] placeholder:text-[#65676B] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#1877F2]/25"
                 />
+                {searchQuery.trim().length > 0 && onSelectStudent && (
+                  <div className="rounded-xl border border-[#E4E6EB] bg-white overflow-hidden">
+                    {matchedStudents.length === 0 ? (
+                      <p className="px-3 py-2.5 text-xs text-[#65676B] text-center">
+                        No students matched &ldquo;{searchQuery.trim()}&rdquo;
+                      </p>
+                    ) : (
+                      <div className="max-h-56 overflow-y-auto divide-y divide-slate-100">
+                        {matchedStudents.map((s) => (
+                          <button
+                            key={s.uid}
+                            type="button"
+                            onClick={() => {
+                              setMobileSearchOpen(false);
+                              onSelectStudent(s);
+                            }}
+                            className="w-full px-3 py-2 flex items-center gap-2.5 hover:bg-[#F0F2F5] text-left"
+                          >
+                            <AssetImage
+                              src={s.avatarUrl}
+                              alt={s.fullName}
+                              className="w-8 h-8 rounded-full object-cover border border-[#E4E6EB] shrink-0"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-bold text-[#050505] truncate">
+                                {s.fullName}
+                              </p>
+                              <p className="text-[11px] text-[#65676B] truncate">
+                                <span className="font-mono-tabular text-[#1877F2] font-medium">
+                                  @{getStudentSearchHandle(s)}
+                                </span>{' '}
+                                · {s.gradeClass}
+                              </p>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </motion.div>
           )}
@@ -553,15 +668,16 @@ export const Navbar: React.FC<NavbarProps> = ({
             <motion.span
               animate={activeTab === 'friends' ? { y: -1, scale: 1.08 } : { y: 0, scale: 1 }}
               transition={{ type: 'spring', stiffness: 450, damping: 24 }}
+              className="relative inline-flex"
             >
               <Users className="w-5 h-5" />
+              {pendingRequestsCount > 0 && (
+                <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#E41E3F] text-white text-[9px] font-bold font-mono-tabular flex items-center justify-center border border-white">
+                  {pendingRequestsCount > 9 ? '9+' : pendingRequestsCount}
+                </span>
+              )}
             </motion.span>
             <span className="text-[10px] font-semibold">Friends</span>
-            {pendingRequestsCount > 0 && (
-              <span className="absolute top-1 right-3 min-w-[16px] h-[16px] px-1 rounded-full bg-[#E41E3F] text-white text-[9px] font-bold flex items-center justify-center">
-                {pendingRequestsCount}
-              </span>
-            )}
           </button>
 
           <button
