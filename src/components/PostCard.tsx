@@ -4,7 +4,9 @@ import {
   Bookmark,
   Check,
   Eye,
+  Globe,
   MessageCircle,
+  MoreHorizontal,
   Pencil,
   Share2,
   ThumbsUp,
@@ -19,9 +21,11 @@ import {
   SCHEMA_LIMITS,
 } from '../types/campus';
 import { formatRelativeTime } from '../lib/campusService';
+import { getReadableErrorMessage } from '../lib/firebase';
 import { AssetImage } from './AssetImage';
 import { MediaRenderer } from './MediaRenderer';
 import { VerifiedBadge } from './VerifiedBadge';
+import { AppleEmoji, AppleEmojiText } from './AppleEmoji';
 
 interface PostCardProps {
   post: CampusPost;
@@ -63,18 +67,33 @@ export const PostCard: React.FC<PostCardProps> = ({
   const [editing, setEditing] = useState(false);
   const [draftCaption, setDraftCaption] = useState(post.caption);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busyReact, setBusyReact] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const hoverTimerRef = useRef<number | null>(null);
   const longPressRef = useRef<number | null>(null);
   const pickerContainerRef = useRef<HTMLDivElement>(null);
+  const menuContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!pickerOpen) return;
+    if (!editing) {
+      setDraftCaption(post.caption);
+      setEditError(null);
+    }
+  }, [post.caption, editing]);
+
+  useEffect(() => {
+    if (!pickerOpen && !menuOpen) return;
     const handleOutside = (e: MouseEvent | TouchEvent) => {
-      if (pickerContainerRef.current && !pickerContainerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (pickerOpen && pickerContainerRef.current && !pickerContainerRef.current.contains(target)) {
         setPickerOpen(false);
+      }
+      if (menuOpen && menuContainerRef.current && !menuContainerRef.current.contains(target)) {
+        setMenuOpen(false);
+        setConfirmDelete(false);
       }
     };
     document.addEventListener('mousedown', handleOutside);
@@ -83,7 +102,7 @@ export const PostCard: React.FC<PostCardProps> = ({
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('touchstart', handleOutside);
     };
-  }, [pickerOpen]);
+  }, [pickerOpen, menuOpen]);
 
   const kindLabel =
     post.kind === 'reel' ? 'Reel' : post.kind === 'photo' ? 'Photo' : 'Status';
@@ -94,9 +113,12 @@ export const PostCard: React.FC<PostCardProps> = ({
 
   const handleSaveCaption = async () => {
     setSavingEdit(true);
+    setEditError(null);
     try {
       await onUpdateCaption(post.id, draftCaption);
       setEditing(false);
+    } catch (err) {
+      setEditError(getReadableErrorMessage(err, 'Could not save your post changes.'));
     } finally {
       setSavingEdit(false);
     }
@@ -145,7 +167,7 @@ export const PostCard: React.FC<PostCardProps> = ({
       }`}
     >
       {post.isBoosted && (
-        <div className="h-[3px] rounded-t-2xl bg-gradient-to-r from-[#1877F2] via-[#4599FF] to-[#31A24C]" />
+        <div className="h-[3px] sm:rounded-t-2xl bg-gradient-to-r from-[#1877F2] via-[#4599FF] to-[#31A24C]" />
       )}
       {/* Author Header */}
       <div className="px-3.5 sm:px-4 pt-3.5 pb-2.5 flex items-start justify-between gap-2">
@@ -162,18 +184,21 @@ export const PostCard: React.FC<PostCardProps> = ({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-1.5 min-w-0">
               <span className="inline-flex items-center gap-1 min-w-0 max-w-full">
-                <span className="font-semibold text-[15px] text-slate-900 group-hover:underline truncate">
+                <span className="font-semibold text-[15px] text-[#050505] group-hover:underline truncate">
                   {post.authorName}
                 </span>
                 {authorVerified && <VerifiedBadge size="xs" />}
               </span>
               {post.feeling && (
-                <span className="text-xs text-slate-500 font-medium truncate">
-                  — {post.feeling}
+                <span className="text-[13px] text-[#65676B] font-normal truncate inline-flex items-center gap-1">
+                  <span>is</span>
+                  <span className="font-medium text-[#050505]">
+                    <AppleEmojiText text={post.feeling} />
+                  </span>
                 </span>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] sm:text-xs text-slate-500">
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] sm:text-xs text-[#65676B]">
               {post.authorUsername ? (
                 <span className="font-mono-tabular text-[#1877F2] font-medium">
                   @{post.authorUsername}
@@ -185,6 +210,8 @@ export const PostCard: React.FC<PostCardProps> = ({
               <span className="truncate max-w-[120px] sm:max-w-none">{post.authorGrade}</span>
               <span aria-hidden="true">·</span>
               <span>{formatRelativeTime(post.createdAt)}</span>
+              <span aria-hidden="true">·</span>
+              <Globe className="w-3 h-3 inline-block shrink-0" aria-label="Campus audience" />
               {post.isBoosted && (
                 <>
                   <span aria-hidden="true">·</span>
@@ -198,83 +225,130 @@ export const PostCard: React.FC<PostCardProps> = ({
           </div>
         </button>
 
+        {/* Direct Save Bookmark + Post Options Menu (•••) */}
         <div className="flex items-center gap-0.5 shrink-0">
-          <motion.button
+          <button
             type="button"
-            whileTap={{ scale: 0.85 }}
             onClick={() => void onToggleSave(post.id)}
-            aria-label={isSaved ? 'Remove from saved posts' : 'Save post'}
-            title={isSaved ? 'Saved' : 'Save post'}
-            className={`min-h-[38px] min-w-[38px] sm:min-h-[42px] sm:min-w-[42px] rounded-full flex items-center justify-center transition-colors ${
+            aria-label={isSaved ? 'Unsave post' : 'Save post'}
+            title={isSaved ? 'Saved — tap to remove' : 'Save post'}
+            className={`min-h-[40px] min-w-[40px] rounded-full flex items-center justify-center transition-colors ${
               isSaved
-                ? 'text-[#1877F2] bg-[#E7F3FF]'
+                ? 'text-[#1877F2] bg-[#E7F3FF]/85 hover:bg-[#E7F3FF]'
                 : 'text-[#65676B] hover:text-[#050505] hover:bg-[#F0F2F5]'
             }`}
           >
-            <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-[#1877F2]' : ''}`} />
-          </motion.button>
+            <Bookmark className={`w-[18px] h-[18px] ${isSaved ? 'fill-[#1877F2]' : ''}`} />
+          </button>
 
-          {(isAuthor || canDelete) && (
-            <>
-              {!confirmDelete ? (
-                <>
-                  {isAuthor && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDraftCaption(post.caption);
-                        setEditing((prev) => !prev);
-                      }}
-                      aria-label="Edit caption"
-                      className="min-h-[38px] min-w-[38px] sm:min-h-[42px] sm:min-w-[42px] rounded-full text-[#65676B] hover:text-[#050505] hover:bg-[#F0F2F5] flex items-center justify-center transition-colors"
-                    >
-                      <Pencil className="w-4 h-4" />
-                    </button>
-                  )}
-                  {canDelete && (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDelete(true)}
-                      aria-label={isAdmin && !isAuthor ? 'Delete post as admin' : 'Delete post'}
-                      title={isAdmin && !isAuthor ? 'Delete post (Admin)' : 'Delete post'}
-                      className="min-h-[38px] min-w-[38px] sm:min-h-[42px] sm:min-w-[42px] rounded-full text-[#65676B] hover:text-[#E41E3F] hover:bg-rose-50 flex items-center justify-center transition-colors"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
-                </>
-              ) : (
-                <div className="flex items-center gap-1.5 bg-rose-50 border border-rose-200 rounded-full px-2.5 py-1 ml-1">
-                  <span className="text-xs font-medium text-[#E41E3F]">Delete?</span>
+          <div ref={menuContainerRef} className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen((prev) => !prev);
+                setConfirmDelete(false);
+              }}
+              aria-label="Post options"
+              className="min-h-[40px] min-w-[40px] rounded-full text-[#65676B] hover:text-[#050505] hover:bg-[#F0F2F5] flex items-center justify-center transition-colors"
+            >
+              <MoreHorizontal className="w-5 h-5" />
+            </button>
+
+          <AnimatePresence>
+            {menuOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: -6, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -4, scale: 0.96 }}
+                transition={{ duration: 0.14 }}
+                className="absolute right-0 top-full mt-1 w-56 rounded-xl bg-white border border-[#E4E6EB] shadow-xl p-1.5 z-30"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    void onToggleSave(post.id);
+                  }}
+                  className="w-full px-3 py-2.5 rounded-lg hover:bg-[#F0F2F5] flex items-center gap-2.5 text-left text-[13.5px] font-semibold text-[#050505]"
+                >
+                  <Bookmark
+                    className={`w-4 h-4 shrink-0 ${
+                      isSaved ? 'fill-[#1877F2] text-[#1877F2]' : 'text-[#65676B]'
+                    }`}
+                  />
+                  <span>{isSaved ? 'Unsave post' : 'Save post'}</span>
+                </button>
+
+                {isAuthor && (
                   <button
                     type="button"
                     onClick={() => {
-                      setConfirmDelete(false);
-                      void onDeletePost(post);
+                      setDraftCaption(post.caption);
+                      setEditing((prev) => !prev);
+                      setMenuOpen(false);
                     }}
-                    className="p-1 rounded-full text-[#E41E3F] hover:bg-rose-100"
-                    aria-label="Confirm delete"
+                    className="w-full px-3 py-2.5 rounded-lg hover:bg-[#F0F2F5] flex items-center gap-2.5 text-left text-[13.5px] font-semibold text-[#050505]"
                   >
-                    <Check className="w-3.5 h-3.5" />
+                    <Pencil className="w-4 h-4 text-[#65676B] shrink-0" />
+                    <span>Edit post</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDelete(false)}
-                    className="p-1 rounded-full text-[#65676B] hover:bg-[#E4E6EB]"
-                    aria-label="Cancel delete"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
-            </>
-          )}
+                )}
+
+                {canDelete && (
+                  !confirmDelete ? (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(true)}
+                      className="w-full px-3 py-2.5 rounded-lg hover:bg-rose-50 flex items-center gap-2.5 text-left text-[13.5px] font-semibold text-[#E41E3F]"
+                    >
+                      <Trash2 className="w-4 h-4 shrink-0" />
+                      <span>{isAdmin && !isAuthor ? 'Delete post (Admin)' : 'Delete post'}</span>
+                    </button>
+                  ) : (
+                    <div className="px-2.5 py-2 rounded-lg bg-rose-50 border border-rose-200 space-y-2 mt-1">
+                      <p className="text-xs font-semibold text-[#E41E3F]">
+                        Delete this post permanently?
+                      </p>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmDelete(false);
+                            setMenuOpen(false);
+                            void onDeletePost(post);
+                          }}
+                          className="flex-1 py-1.5 rounded-md bg-[#E41E3F] text-white text-xs font-semibold inline-flex items-center justify-center gap-1"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          Delete
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDelete(false)}
+                          className="flex-1 py-1.5 rounded-md bg-white border border-[#E4E6EB] text-[#050505] text-xs font-semibold inline-flex items-center justify-center gap-1"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+          </div>
         </div>
       </div>
 
       {/* Caption */}
       {editing ? (
         <div className="px-4 pb-3 space-y-2">
+          {editError && (
+            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-[#E41E3F]">
+              {editError}
+            </div>
+          )}
           <textarea
             value={draftCaption}
             onChange={(e) => setDraftCaption(e.target.value)}
@@ -285,7 +359,10 @@ export const PostCard: React.FC<PostCardProps> = ({
           <div className="flex items-center justify-end gap-2">
             <button
               type="button"
-              onClick={() => setEditing(false)}
+              onClick={() => {
+                setEditing(false);
+                setEditError(null);
+              }}
               className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#65676B] hover:bg-[#F0F2F5]"
             >
               Cancel
@@ -302,8 +379,14 @@ export const PostCard: React.FC<PostCardProps> = ({
         </div>
       ) : (
         post.caption && (
-          <p className="px-4 pb-3 text-[15px] text-slate-800 leading-relaxed whitespace-pre-wrap break-words">
-            {post.caption}
+          <p
+            className={`px-3.5 sm:px-4 pb-3 text-[#050505] whitespace-pre-wrap break-words ${
+              post.kind === 'text' && post.caption.length <= 120
+                ? 'text-[18px] sm:text-[20px] leading-snug font-normal'
+                : 'text-[15px] leading-relaxed'
+            }`}
+          >
+            <AppleEmojiText text={post.caption} />
           </p>
         )
       )}
@@ -337,7 +420,7 @@ export const PostCard: React.FC<PostCardProps> = ({
             className="inline-flex items-center"
           >
             {activeReactionMeta ? (
-              <span className="text-sm leading-none">{activeReactionMeta.emoji}</span>
+              <AppleEmoji emoji={activeReactionMeta.emoji} sizeClassName="w-[18px] h-[18px]" eager />
             ) : (
               <span className="w-5 h-5 rounded-full bg-gradient-to-tr from-[#1877F2] to-[#4599FF] text-white inline-flex items-center justify-center shadow-xs">
                 <ThumbsUp className="w-3 h-3 fill-white" />
@@ -408,11 +491,11 @@ export const PostCard: React.FC<PostCardProps> = ({
                     whileTap={{ scale: 0.9 }}
                     onClick={() => void handleSelectReaction(userReaction === r.id ? null : r.id)}
                     title={r.label}
-                    className={`w-9 h-9 rounded-full text-xl flex items-center justify-center ${
+                    className={`w-10 h-10 sm:w-9 sm:h-9 rounded-full flex items-center justify-center ${
                       userReaction === r.id ? 'bg-[#E7F3FF] ring-2 ring-[#1877F2]/35' : ''
                     }`}
                   >
-                    {r.emoji}
+                    <AppleEmoji emoji={r.emoji} sizeClassName="w-7 h-7 sm:w-6 sm:h-6" eager />
                   </motion.button>
                 ))}
               </motion.div>
@@ -446,7 +529,7 @@ export const PostCard: React.FC<PostCardProps> = ({
           >
             {activeReactionMeta ? (
               <>
-                <span className="text-base leading-none">{activeReactionMeta.emoji}</span>
+                <AppleEmoji emoji={activeReactionMeta.emoji} sizeClassName="w-5 h-5" eager />
                 <span>{activeReactionMeta.label}</span>
               </>
             ) : (

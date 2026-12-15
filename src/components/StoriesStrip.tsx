@@ -1,10 +1,21 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import { Clapperboard, Plus } from 'lucide-react';
+import { Clapperboard, Plus, Sparkles } from 'lucide-react';
 import { CampusPost, StudentProfile } from '../types/campus';
+import { getTimestampMillis } from '../lib/campusService';
 import { getCachedMedia, loadMediaAssetUrl } from '../lib/mediaPipeline';
 import { AssetImage } from './AssetImage';
 import { VerifiedBadge } from './VerifiedBadge';
+import { AppleEmojiText } from './AppleEmoji';
+
+const STORY_TTL_MS = 24 * 60 * 60 * 1000;
+
+export function isActiveStoryPost(post: CampusPost, nowMs = Date.now()): boolean {
+  if (post.kind !== 'story') return false;
+  const createdMs = getTimestampMillis(post.createdAt);
+  if (!createdMs) return true; // freshly written optimistic serverTimestamp
+  return nowMs - createdMs <= STORY_TTL_MS;
+}
 
 interface StoriesStripProps {
   student: StudentProfile;
@@ -15,13 +26,18 @@ interface StoriesStripProps {
 }
 
 const StoryTileThumb: React.FC<{ post: CampusPost }> = ({ post }) => {
+  const isVideoStory =
+    post.videoSourceType === 'upload' || Boolean(post.externalVideoUrl);
   const [imgSrc, setImgSrc] = useState<string>(() =>
-    post.mediaAssetId ? getCachedMedia(post.mediaAssetId) || '' : ''
+    post.mediaAssetId && !isVideoStory ? getCachedMedia(post.mediaAssetId) || '' : ''
   );
 
   useEffect(() => {
     let active = true;
-    if (!post.mediaAssetId || post.kind === 'reel') return;
+    if (!post.mediaAssetId || isVideoStory) {
+      setImgSrc('');
+      return;
+    }
     const cached = getCachedMedia(post.mediaAssetId);
     if (cached) {
       setImgSrc(cached);
@@ -35,7 +51,7 @@ const StoryTileThumb: React.FC<{ post: CampusPost }> = ({ post }) => {
     return () => {
       active = false;
     };
-  }, [post.mediaAssetId, post.kind]);
+  }, [post.mediaAssetId, isVideoStory]);
 
   if (imgSrc) {
     return (
@@ -48,11 +64,21 @@ const StoryTileThumb: React.FC<{ post: CampusPost }> = ({ post }) => {
     );
   }
 
-  return (
-    <div className="w-full h-full bg-gradient-to-br from-[#1877F2] via-[#155CC2] to-[#0E3F8A] flex flex-col items-center justify-center p-2 text-white">
-      <div className="w-10 h-10 rounded-full bg-white/15 backdrop-blur-xs flex items-center justify-center">
-        <Clapperboard className="w-5 h-5 text-white" />
+  if (isVideoStory) {
+    return (
+      <div className="w-full h-full bg-gradient-to-br from-[#1877F2] via-[#155CC2] to-[#0E3F8A] flex flex-col items-center justify-center p-2 text-white">
+        <div className="w-10 h-10 rounded-full bg-white/15 backdrop-blur-xs flex items-center justify-center">
+          <Clapperboard className="w-5 h-5 text-white" />
+        </div>
       </div>
+    );
+  }
+
+  return (
+    <div className="w-full h-full bg-gradient-to-br from-[#1877F2] via-[#4599FF] to-[#00B2FF] flex items-center justify-center px-2.5 py-6 text-center">
+      <p className="text-[11px] font-semibold text-white leading-snug line-clamp-4 drop-shadow-xs">
+        <AppleEmojiText text={post.caption || post.feeling || 'Story'} />
+      </p>
     </div>
   );
 };
@@ -64,18 +90,45 @@ export const StoriesStrip: React.FC<StoriesStripProps> = ({
   onCreateStoryOrReel,
   onSelectStoryIndex,
 }) => {
-  const storyPosts = posts.filter((p) => p.kind === 'photo' || p.kind === 'reel').slice(0, 10);
+  const { authorCards, orderedStories } = useMemo(() => {
+    const nowMs = Date.now();
+    const activeStories = posts.filter((p) => isActiveStoryPost(p, nowMs));
+
+    // Group active 24h stories by author while keeping newest story as tile cover
+    const grouped = new Map<string, CampusPost[]>();
+    for (const story of activeStories) {
+      const list = grouped.get(story.authorUid);
+      if (list) list.push(story);
+      else grouped.set(story.authorUid, [story]);
+    }
+
+    const cards: { authorUid: string; cover: CampusPost; count: number; startIndex: number }[] = [];
+    const flatOrdered: CampusPost[] = [];
+
+    for (const [authorUid, items] of grouped.entries()) {
+      const startIndex = flatOrdered.length;
+      flatOrdered.push(...items);
+      cards.push({
+        authorUid,
+        cover: items[0],
+        count: items.length,
+        startIndex,
+      });
+    }
+
+    return { authorCards: cards, orderedStories: flatOrdered };
+  }, [posts]);
 
   return (
-    <div className="fb-feed-card p-3">
-      <div className="flex items-stretch gap-2.5 overflow-x-auto pb-0.5 no-scrollbar snap-x snap-mandatory scroll-px-3">
+    <div className="fb-feed-card px-2.5 py-3 sm:p-3">
+      <div className="flex items-stretch gap-2 sm:gap-2.5 overflow-x-auto pb-0.5 no-scrollbar snap-x snap-mandatory scroll-px-2.5">
         <motion.button
           type="button"
           whileHover={{ y: -3, scale: 1.015 }}
           whileTap={{ scale: 0.96 }}
           transition={{ type: 'spring', stiffness: 420, damping: 24 }}
           onClick={onCreateStoryOrReel}
-          className="relative w-[104px] sm:w-28 h-[168px] sm:h-44 rounded-2xl border border-[#E4E6EB] overflow-hidden bg-[#F0F2F5] shrink-0 snap-start flex flex-col group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1877F2]"
+          className="relative w-[98px] sm:w-28 h-[156px] sm:h-44 rounded-2xl border border-[#E4E6EB] overflow-hidden bg-[#F0F2F5] shrink-0 snap-start flex flex-col group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1877F2]"
         >
           <div className="h-[72%] w-full overflow-hidden bg-[#E4E6EB]">
             <AssetImage
@@ -94,33 +147,57 @@ export const StoriesStrip: React.FC<StoriesStripProps> = ({
           </div>
         </motion.button>
 
-        {storyPosts.map((post, idx) => (
-          <motion.button
-            key={post.id}
+        {authorCards.length === 0 ? (
+          <button
             type="button"
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.22, delay: Math.min(idx * 0.03, 0.16), ease: [0.22, 1, 0.36, 1] }}
-            whileHover={{ y: -3, scale: 1.015 }}
-            whileTap={{ scale: 0.96 }}
-            onClick={() => onSelectStoryIndex(idx, storyPosts)}
-            className="relative w-[104px] sm:w-28 h-[168px] sm:h-44 rounded-2xl border border-[#E4E6EB] overflow-hidden shrink-0 snap-start group text-left shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1877F2]"
+            onClick={onCreateStoryOrReel}
+            className="flex-1 min-w-[190px] h-[156px] sm:h-44 rounded-2xl border border-dashed border-[#D0D4DB] bg-[#F8FAFC] hover:bg-[#E7F3FF]/50 hover:border-[#1877F2]/40 transition-colors px-4 flex flex-col items-center justify-center text-center gap-1.5"
           >
-            <StoryTileThumb post={post} />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-black/25 group-hover:from-black/85 transition-colors" />
-            <span className="absolute top-2 left-2 w-8 h-8 rounded-full p-[2px] story-ring shadow-sm">
-              <AssetImage
-                src={post.authorAvatarUrl}
-                alt={post.authorName}
-                className="w-full h-full rounded-full object-cover border border-white"
-              />
+            <span className="w-9 h-9 rounded-full bg-[#E7F3FF] text-[#1877F2] flex items-center justify-center">
+              <Sparkles className="w-4 h-4" />
             </span>
-            <span className="absolute bottom-2.5 left-2.5 right-2.5 text-[11px] font-semibold text-white leading-tight line-clamp-2 drop-shadow-xs inline-flex items-center gap-1">
-              <span className="truncate">{post.authorName}</span>
-              {verifiedUids?.has(post.authorUid) && <VerifiedBadge size="xs" />}
+            <span className="text-xs font-semibold text-[#050505]">No active stories yet</span>
+            <span className="text-[11px] text-[#65676B]">
+              Share a 24-hour photo, video, or text story with classmates
             </span>
-          </motion.button>
-        ))}
+          </button>
+        ) : (
+          authorCards.map((card, idx) => {
+            const post = card.cover;
+            return (
+              <motion.button
+                key={card.authorUid}
+                type="button"
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.22, delay: Math.min(idx * 0.03, 0.16), ease: [0.22, 1, 0.36, 1] }}
+                whileHover={{ y: -3, scale: 1.015 }}
+                whileTap={{ scale: 0.96 }}
+                onClick={() => onSelectStoryIndex(card.startIndex, orderedStories)}
+                className="relative w-[98px] sm:w-28 h-[156px] sm:h-44 rounded-2xl border border-[#E4E6EB] overflow-hidden shrink-0 snap-start group text-left shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1877F2]"
+              >
+                <StoryTileThumb post={post} />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-black/25 group-hover:from-black/85 transition-colors" />
+                <span className="absolute top-2 left-2 w-8 h-8 rounded-full p-[2px] story-ring shadow-sm">
+                  <AssetImage
+                    src={post.authorAvatarUrl}
+                    alt={post.authorName}
+                    className="w-full h-full rounded-full object-cover border border-white"
+                  />
+                </span>
+                {card.count > 1 && (
+                  <span className="absolute top-2.5 right-2 px-1.5 py-0.5 rounded-full bg-black/55 backdrop-blur-xs text-[10px] font-mono-tabular font-semibold text-white">
+                    {card.count}
+                  </span>
+                )}
+                <span className="absolute bottom-2.5 left-2.5 right-2.5 text-[11px] font-semibold text-white leading-tight line-clamp-2 drop-shadow-xs inline-flex items-center gap-1">
+                  <span className="truncate">{post.authorName}</span>
+                  {verifiedUids?.has(post.authorUid) && <VerifiedBadge size="xs" />}
+                </span>
+              </motion.button>
+            );
+          })
+        )}
       </div>
     </div>
   );

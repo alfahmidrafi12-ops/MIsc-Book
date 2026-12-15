@@ -80,7 +80,7 @@
         "authorGrade": { "type": "string", "maxLength": 40 },
         "authorAvatarUrl": { "type": "string", "maxLength": 500 },
         "authorBadgeUrl": { "type": "string", "maxLength": 500 },
-        "kind": { "type": "string", "enum": ["photo", "reel", "icon", "text"] },
+        "kind": { "type": "string", "enum": ["photo", "reel", "icon", "text", "story"] },
         "caption": { "type": "string", "maxLength": 1000 },
         "feeling": { "type": "string", "maxLength": 60 },
         "mediaAssetId": { "type": "string", "maxLength": 128 },
@@ -223,6 +223,10 @@
         "recipientUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "text": { "type": "string", "maxLength": 1000 },
         "mediaAssetId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "replyTo": { "type": "object" },
+        "seenAt": { "type": "string", "format": "date-time" },
+        "deletedForUids": { "type": "array" },
+        "deletedForEveryone": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "chatId", "users", "senderUid", "recipientUid", "text", "createdAt"]
@@ -242,6 +246,17 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "ownerUid", "mimeType", "kind", "isChunked", "chunkCount", "inlineDataUrl", "createdAt"]
+    },
+    "StudentPresence": {
+      "title": "StudentPresence",
+      "description": "Lightweight real-time online status record per student.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "online": { "type": "boolean" },
+        "lastSeenAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "online", "lastSeenAt"]
     }
   },
   "firestore": {
@@ -300,6 +315,10 @@
     "/mediaAssets/{assetId}": {
       "schema": { "$ref": "#/entities/MediaAsset" },
       "description": "On-demand image payloads for photos, avatars, and cover banners."
+    },
+    "/presence/{uid}": {
+      "schema": { "$ref": "#/entities/StudentPresence" },
+      "description": "Lightweight online presence status for verified students."
     }
   }
 }

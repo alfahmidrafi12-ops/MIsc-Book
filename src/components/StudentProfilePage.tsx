@@ -28,6 +28,7 @@ import {
   StudentProfile,
 } from '../types/campus';
 import { updateStudentProfile } from '../lib/campusService';
+import { getReadableErrorMessage } from '../lib/firebase';
 import { uploadImageAsset } from '../lib/mediaPipeline';
 import { AssetImage } from './AssetImage';
 import { PostCard } from './PostCard';
@@ -35,6 +36,7 @@ import { MediaRenderer } from './MediaRenderer';
 import { PWAInstallButton } from './PWAInstallButton';
 import { CropMode, ImageCropModal } from './ImageCropModal';
 import { VerifiedBadge } from './VerifiedBadge';
+import { AppleEmojiText } from './AppleEmoji';
 
 type ProfileSubTab = 'posts' | 'photos' | 'reels' | 'friends';
 
@@ -163,6 +165,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
       const token = `asset:${assetId}`;
       const updated = await updateStudentProfile(profile, {
         fullName: profile.fullName,
+        username: profile.username || '',
         schoolId: profile.schoolId,
         gradeClass: profile.gradeClass,
         section: profile.section,
@@ -173,7 +176,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
       onProfileUpdated(updated);
       setCropRequest(null);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to upload image.';
+      const msg = getReadableErrorMessage(err, 'Unable to upload image.');
       setError(msg);
       throw new Error(msg);
     } finally {
@@ -188,6 +191,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     try {
       const updated = await updateStudentProfile(profile, {
         fullName: profile.fullName,
+        username: profile.username || '',
         schoolId: profile.schoolId,
         gradeClass: profile.gradeClass,
         section: profile.section,
@@ -197,7 +201,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
       });
       onProfileUpdated(updated);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to remove cover photo.');
+      setError(getReadableErrorMessage(err, 'Unable to remove cover photo.'));
     } finally {
       setUploadingPhoto(null);
     }
@@ -221,7 +225,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
       onProfileUpdated(updated);
       setEditOpen(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to save profile updates.');
+      setError(getReadableErrorMessage(err, 'Unable to save profile updates.'));
     } finally {
       setSaving(false);
     }
@@ -229,8 +233,11 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
   const runFriendAction = async (fn: () => Promise<void>) => {
     setFriendBusy(true);
+    setError(null);
     try {
       await fn();
+    } catch (err) {
+      setError(getReadableErrorMessage(err, 'Could not complete friend action.'));
     } finally {
       setFriendBusy(false);
     }
@@ -254,7 +261,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-      className="max-w-5xl mx-auto space-y-4 sm:space-y-5"
+      className="max-w-5xl mx-auto space-y-2.5 sm:space-y-5"
     >
       {/* Facebook Profile Header Card */}
       <div className="fb-feed-card overflow-hidden">
@@ -537,7 +544,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
             <h2 className="font-display text-lg font-bold text-slate-900">Intro</h2>
             {profile.bio ? (
               <p className="text-sm text-slate-700 leading-relaxed text-center py-1">
-                {profile.bio}
+                <AppleEmojiText text={profile.bio} />
               </p>
             ) : (
               <p className="text-xs text-slate-400 text-center py-1">No bio added yet.</p>
@@ -999,6 +1006,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     <input
                       type="text"
                       required
+                      minLength={SCHEMA_LIMITS.gradeClassMin}
+                      maxLength={SCHEMA_LIMITS.gradeClassMax}
                       value={gradeClass}
                       onChange={(e) => setGradeClass(e.target.value)}
                       className="w-full h-10 px-3 rounded-xl border border-[#E4E6EB] text-sm focus:outline-none focus:border-[#1877F2]"
@@ -1010,6 +1019,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     </label>
                     <input
                       type="text"
+                      maxLength={SCHEMA_LIMITS.sectionMax}
                       value={section}
                       onChange={(e) => setSection(e.target.value)}
                       className="w-full h-10 px-3 rounded-xl border border-[#E4E6EB] text-sm focus:outline-none focus:border-[#1877F2]"

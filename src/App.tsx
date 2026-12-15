@@ -18,7 +18,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { auth } from './lib/firebase';
+import { auth, getReadableErrorMessage } from './lib/firebase';
 import {
   acceptFriendRequest,
   checkIsFirestoreAdmin,
@@ -26,6 +26,7 @@ import {
   fetchStudentProfile,
   fetchUserReactionsForPosts,
   getStudentSearchHandle,
+  getTimestampMillis,
   incrementPostView,
   markAllNotificationsRead,
   markNotificationRead,
@@ -40,9 +41,11 @@ import {
   subscribeChatThreads,
   subscribeFriendships,
   subscribeNotifications,
+  subscribeOnlinePresence,
   subscribeSavedPostIds,
   subscribeStudentsDirectory,
   toggleSavePost,
+  updateMyPresence,
   updatePostCaption,
 } from './lib/campusService';
 import {
@@ -55,6 +58,7 @@ import {
   PostKind,
   ReactionType,
   StudentNotification,
+  StudentPresence,
   StudentProfile,
 } from './types/campus';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -75,6 +79,7 @@ import { MessagesView } from './components/MessagesView';
 import { AssetImage } from './components/AssetImage';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { VerifiedBadge } from './components/VerifiedBadge';
+import { AppleEmojiText } from './components/AppleEmoji';
 
 type FeedFilter = 'all' | 'photo' | 'reel';
 type ToastState = {
@@ -146,6 +151,7 @@ function CampusWorkspace() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [createInitialKind, setCreateInitialKind] = useState<PostKind>('photo');
+  const [createOpenFeeling, setCreateOpenFeeling] = useState(false);
   const [commentsPost, setCommentsPost] = useState<CampusPost | null>(null);
   const [sharePost, setSharePost] = useState<CampusPost | null>(null);
   const [profileTarget, setProfileTarget] = useState<StudentProfile | null>(null);
@@ -157,7 +163,10 @@ function CampusWorkspace() {
   const [toast, setToast] = useState<ToastState | null>(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [chatsSnapshotReady, setChatsSnapshotReady] = useState(false);
+  const [presenceRecords, setPresenceRecords] = useState<StudentPresence[]>([]);
+  const [presenceClock, setPresenceClock] = useState(() => Date.now());
   const viewedPostsRef = useRef<Set<string>>(new Set());
+  const fetchedReactionPostIdsRef = useRef<Set<string>>(new Set());
   const seenThreadMsgIdsRef = useRef<Map<string, string> | null>(null);
 
   useEffect(() => {
@@ -167,6 +176,16 @@ function CampusWorkspace() {
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
+
+  const isStoryViewerOpen = Boolean(storyViewer);
+
+  // Ensure any playing feed/background video stops immediately when switching tabs or opening modals
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.querySelectorAll('video').forEach((el) => {
+      if (!el.paused) el.pause();
+    });
+  }, [activeTab, createOpen, isStoryViewerOpen]);
 
   const showToast = useCallback(
     (msg: string, action?: { label: string; onClick: () => void }) => {
@@ -202,7 +221,7 @@ function CampusWorkspace() {
           setStudent(prof);
           setIsFirestoreAdmin(adminFlag);
         } catch (err) {
-          setAuthError(err instanceof Error ? err.message : 'Unable to load student profile.');
+          setAuthError(getReadableErrorMessage(err, 'Unable to load student profile.'));
         } finally {
           setProfileLoading(false);
           setAuthReady(true);
@@ -241,29 +260,42 @@ function CampusWorkspace() {
   }, [user, student]);
 
   useEffect(() => {
-    if (!authReady || !user || !student) return;
+    if (!authReady || !user || !student) {
+      fetchedReactionPostIdsRef.current.clear();
+      setPresenceRecords([]);
+      return;
+    }
     setPostsLoading(true);
+    fetchedReactionPostIdsRef.current.clear();
 
     const unsubPosts = subscribeCampusPosts(
       (items) => {
         setPosts(items);
         setPostsLoading(false);
-        if (items.length > 0) {
-          fetchUserReactionsForPosts(
-            user.uid,
-            items.map((p) => p.id)
-          ).then(setUserReactions);
+        const unseenIds = items
+          .map((p) => p.id)
+          .filter((id) => !fetchedReactionPostIdsRef.current.has(id));
+        if (unseenIds.length > 0) {
+          unseenIds.forEach((id) => fetchedReactionPostIdsRef.current.add(id));
+          void fetchUserReactionsForPosts(user.uid, unseenIds).then((next) => {
+            if (Object.keys(next).length > 0) {
+              setUserReactions((prev) => ({ ...prev, ...next }));
+            }
+          });
         }
       },
-      () => {
+      (err) => {
         setPostsLoading(false);
+        showToast(getReadableErrorMessage(err, 'Unable to load feed posts right now.'));
       }
     );
 
     setChatsSnapshotReady(false);
     seenThreadMsgIdsRef.current = null;
 
-    const unsubSaved = subscribeSavedPostIds(user.uid, setSavedPostIds);
+    const unsubSaved = subscribeSavedPostIds(user.uid, setSavedPostIds, (err) => {
+      showToast(getReadableErrorMessage(err, 'Unable to load saved posts.'));
+    });
     const unsubFriends = subscribeFriendships(user.uid, setFriendships);
     const unsubChats = subscribeChatThreads(user.uid, (threads) => {
       setChatThreads(threads);
@@ -271,6 +303,7 @@ function CampusWorkspace() {
     });
     const unsubNotifs = subscribeNotifications(user.uid, setNotifications);
     const unsubAnn = subscribeAnnouncements(setAnnouncements);
+    const unsubPresence = subscribeOnlinePresence(setPresenceRecords);
 
     setStudentsLoading(true);
     const unsubStudents = subscribeStudentsDirectory(
@@ -311,7 +344,54 @@ function CampusWorkspace() {
       unsubChats();
       unsubNotifs();
       unsubAnn();
+      unsubPresence();
       unsubStudents();
+    };
+  }, [authReady, user?.uid, student?.uid]);
+
+  // Low-quota presence heartbeat (at most 1 write every 3 min while active, plus offline on hide/close)
+  useEffect(() => {
+    if (!authReady || !user || !student) return;
+    const uid = user.uid;
+    let lastState: boolean | null = null;
+    let lastWriteAt = 0;
+
+    const syncPresence = (online: boolean, force = false) => {
+      const now = Date.now();
+      if (!force && lastState === online && now - lastWriteAt < 150_000) return;
+      if (!force && lastState === online && !online) return;
+      lastState = online;
+      lastWriteAt = now;
+      void updateMyPresence(uid, online);
+    };
+
+    syncPresence(document.visibilityState !== 'hidden', true);
+
+    const onVisibility = () => {
+      syncPresence(document.visibilityState === 'visible');
+    };
+    const onPageHide = () => {
+      syncPresence(false, true);
+    };
+
+    const heartbeatTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        syncPresence(true, true);
+      }
+    }, 180_000);
+
+    const stalenessClock = window.setInterval(() => {
+      setPresenceClock(Date.now());
+    }, 30_000);
+
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onPageHide);
+
+    return () => {
+      window.clearInterval(heartbeatTimer);
+      window.clearInterval(stalenessClock);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
     };
   }, [authReady, user?.uid, student?.uid]);
 
@@ -350,6 +430,21 @@ function CampusWorkspace() {
     if (student?.isVerified) set.add(student.uid);
     return set;
   }, [studentsList, student]);
+
+  const onlineUids = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of presenceRecords) {
+      if (!p.online) continue;
+      const ms = getTimestampMillis(p.lastSeenAt);
+      if (ms === 0 || presenceClock - ms < 4.5 * 60 * 1000) {
+        set.add(p.uid);
+      }
+    }
+    if (student?.uid && typeof document !== 'undefined' && document.visibilityState !== 'hidden') {
+      set.add(student.uid);
+    }
+    return set;
+  }, [presenceRecords, presenceClock, student?.uid]);
 
   const livePosts = useMemo(() => {
     return posts.map((p) => {
@@ -507,7 +602,7 @@ function CampusWorkspace() {
       await signInWithGoogle();
     } catch (err) {
       setAuthError(
-        err instanceof Error ? err.message : 'Google sign-in was cancelled or blocked.'
+        getReadableErrorMessage(err, 'Google sign-in was cancelled or blocked.')
       );
     } finally {
       setSigningIn(false);
@@ -515,6 +610,9 @@ function CampusWorkspace() {
   };
 
   const handleSignOut = async () => {
+    if (user?.uid) {
+      await updateMyPresence(user.uid, false);
+    }
     setProfileTarget(null);
     setSelectedChatUid(null);
     setAdminOpen(false);
@@ -522,8 +620,9 @@ function CampusWorkspace() {
     await signOutStudent();
   };
 
-  const handleOpenCreate = (kind: PostKind = 'photo') => {
+  const handleOpenCreate = (kind: PostKind = 'photo', options?: { openFeeling?: boolean }) => {
     setCreateInitialKind(kind);
+    setCreateOpenFeeling(Boolean(options?.openFeeling));
     setCreateOpen(true);
   };
 
@@ -582,7 +681,7 @@ function CampusWorkspace() {
           )
         );
       }
-      showToast(err instanceof Error ? err.message : 'Unable to update reaction.');
+      showToast(getReadableErrorMessage(err, 'Unable to update reaction.'));
     }
   };
 
@@ -599,7 +698,13 @@ function CampusWorkspace() {
       await toggleSavePost(user.uid, postId, currentlySaved);
       showToast(currentlySaved ? 'Removed from saved posts.' : 'Saved to your collection.');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to update saved posts.');
+      setSavedPostIds((prev) => {
+        const next = new Set(prev);
+        if (currentlySaved) next.add(postId);
+        else next.delete(postId);
+        return next;
+      });
+      showToast(getReadableErrorMessage(err, 'Unable to update saved posts.'));
     }
   };
 
@@ -645,7 +750,7 @@ function CampusWorkspace() {
           : 'Post deleted.'
       );
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to delete post.');
+      showToast(getReadableErrorMessage(err, 'Unable to delete post.'));
     }
   };
 
@@ -689,6 +794,7 @@ function CampusWorkspace() {
     const q = searchQuery.trim().toLowerCase();
     const cleanQ = q.replace(/^@+/, '');
     return livePosts.filter((p) => {
+      if (p.kind === 'story') return false;
       if (feedFilter !== 'all' && p.kind !== feedFilter) return false;
       if (!q) return true;
       const author = studentsByUid[p.authorUid];
@@ -800,24 +906,32 @@ function CampusWorkspace() {
         unreadMessagesCount={unreadMessagesCount}
         friendships={friendships}
         onAcceptFriendRequest={async (f) => {
-          await acceptFriendRequest(student, f);
-          const requester = studentsByUid[f.requesterUid];
-          showToast(
-            requester
-              ? `You and ${requester.fullName} are now friends!`
-              : 'Friend request accepted!',
-            {
-              label: 'Message',
-              onClick: () => {
-                setSelectedChatUid(f.requesterUid);
-                setActiveTab('messages');
-              },
-            }
-          );
+          try {
+            await acceptFriendRequest(student, f);
+            const requester = studentsByUid[f.requesterUid];
+            showToast(
+              requester
+                ? `You and ${requester.fullName} are now friends!`
+                : 'Friend request accepted!',
+              {
+                label: 'Message',
+                onClick: () => {
+                  setSelectedChatUid(f.requesterUid);
+                  setActiveTab('messages');
+                },
+              }
+            );
+          } catch (err) {
+            showToast(getReadableErrorMessage(err, 'Could not accept friend request.'));
+          }
         }}
         onDeclineFriendRequest={async (pairId) => {
-          await removeFriendship(pairId);
-          showToast('Friend request removed.');
+          try {
+            await removeFriendship(pairId);
+            showToast('Friend request removed.');
+          } catch (err) {
+            showToast(getReadableErrorMessage(err, 'Could not remove friend request.'));
+          }
         }}
         notifications={liveNotifications}
         onNotificationClick={handleNotificationClick}
@@ -825,13 +939,14 @@ function CampusWorkspace() {
           const unreadIds = liveNotifications.filter((n) => !n.read).map((n) => n.id);
           void markAllNotificationsRead(user.uid, unreadIds);
         }}
+        hideMobileBottomNav={activeTab === 'messages' && Boolean(selectedChatUid)}
       />
 
       <main
-        className={`max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 pt-2.5 sm:pt-5 ${
+        className={`max-w-7xl mx-auto px-0 sm:px-6 lg:px-8 ${
           activeTab === 'messages' || activeTab === 'reels'
-            ? 'pb-[68px] md:pb-6'
-            : 'pb-[84px] md:pb-10'
+            ? 'pt-0 sm:pt-5 pb-0 md:pb-6'
+            : 'pt-2 sm:pt-5 pb-[76px] md:pb-10'
         }`}
       >
         <AnimatePresence mode="wait">
@@ -960,9 +1075,9 @@ function CampusWorkspace() {
               </aside>
 
               {/* Facebook Center Feed Stream */}
-              <section className="lg:col-span-6 w-full max-w-[640px] mx-auto space-y-3 sm:space-y-4">
+              <section className="lg:col-span-6 w-full max-w-[640px] mx-auto space-y-2 sm:space-y-4">
                 {unreadMessageThreads.length > 0 && (
-                  <div className="lg:hidden">
+                  <div className="lg:hidden px-2.5 sm:px-0">
                     {(() => {
                       const latestThread = unreadMessageThreads[0];
                       const sender = studentsByUid[latestThread.lastMessageSenderUid];
@@ -1002,7 +1117,7 @@ function CampusWorkspace() {
                                 )}
                               </p>
                               <p className="text-[11px] text-[#1877F2] font-medium truncate">
-                                {latestThread.lastMessageText}
+                                <AppleEmojiText text={latestThread.lastMessageText} />
                               </p>
                             </div>
                           </button>
@@ -1012,7 +1127,7 @@ function CampusWorkspace() {
                               setSelectedChatUid(latestThread.lastMessageSenderUid);
                               setActiveTab('messages');
                             }}
-                            className="h-9 px-3 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-semibold shrink-0 transition-colors"
+                            className="min-h-[38px] px-3 rounded-xl bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-semibold shrink-0 transition-colors"
                           >
                             Reply
                           </button>
@@ -1024,7 +1139,7 @@ function CampusWorkspace() {
 
                 {announcements.length > 0 && (
                   <div className="lg:hidden">
-                    <div className="fb-feed-card p-3 flex items-start gap-2.5">
+                    <div className="fb-feed-card px-3.5 py-3 flex items-start gap-2.5">
                       <span className="w-8 h-8 rounded-xl bg-[#E7F3FF] text-[#1877F2] flex items-center justify-center shrink-0">
                         <Megaphone className="w-4 h-4" />
                       </span>
@@ -1033,7 +1148,7 @@ function CampusWorkspace() {
                           {announcements[0].title}
                         </p>
                         <p className="text-xs text-slate-600 line-clamp-2 mt-0.5">
-                          {announcements[0].message}
+                          <AppleEmojiText text={announcements[0].message} />
                         </p>
                       </div>
                     </div>
@@ -1042,7 +1157,7 @@ function CampusWorkspace() {
 
                 {incomingRequests.length > 0 && (
                   <div className="lg:hidden">
-                    <div className="bg-white border border-[#1877F2]/25 rounded-2xl p-3 shadow-xs space-y-2">
+                    <div className="fb-feed-card p-3.5 space-y-2">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <span className="w-7 h-7 rounded-full bg-[#E7F3FF] text-[#1877F2] flex items-center justify-center">
@@ -1093,11 +1208,15 @@ function CampusWorkspace() {
                                 <button
                                   type="button"
                                   onClick={async () => {
-                                    await acceptFriendRequest(student, req);
-                                    showToast(`You and ${requester.fullName} are now friends!`, {
-                                      label: 'Message',
-                                      onClick: () => openChatWithStudent(requester),
-                                    });
+                                    try {
+                                      await acceptFriendRequest(student, req);
+                                      showToast(`You and ${requester.fullName} are now friends!`, {
+                                        label: 'Message',
+                                        onClick: () => openChatWithStudent(requester),
+                                      });
+                                    } catch (err) {
+                                      showToast(getReadableErrorMessage(err, 'Could not accept friend request.'));
+                                    }
                                   }}
                                   className="h-8 px-2.5 rounded-lg bg-[#1877F2] text-white text-[11px] font-semibold hover:bg-[#166FE5] inline-flex items-center gap-1"
                                 >
@@ -1106,7 +1225,14 @@ function CampusWorkspace() {
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => void removeFriendship(req.id)}
+                                  onClick={async () => {
+                                    try {
+                                      await removeFriendship(req.id);
+                                      showToast('Friend request removed.');
+                                    } catch (err) {
+                                      showToast(getReadableErrorMessage(err, 'Could not remove friend request.'));
+                                    }
+                                  }}
                                   aria-label="Decline friend request"
                                   className="h-8 px-2 rounded-lg bg-[#E4E6EB] text-[#050505] text-[11px] font-semibold hover:bg-[#D8DADF]"
                                 >
@@ -1125,7 +1251,7 @@ function CampusWorkspace() {
                   student={student}
                   posts={livePosts}
                   verifiedUids={verifiedUids}
-                  onCreateStoryOrReel={() => handleOpenCreate('reel')}
+                  onCreateStoryOrReel={() => handleOpenCreate('story')}
                   onSelectStoryIndex={(idx, items) =>
                     setStoryViewer({ stories: items, index: idx })
                   }
@@ -1155,40 +1281,41 @@ function CampusWorkspace() {
                     </motion.button>
                   </div>
 
-                  <div className="border-t border-slate-200/80 pt-2 grid grid-cols-3 gap-1">
+                  <div className="border-t border-[#E4E6EB] pt-2 grid grid-cols-3 gap-1">
                     <motion.button
                       type="button"
                       whileTap={{ scale: 0.96 }}
                       onClick={() => handleOpenCreate('photo')}
-                      className="min-h-[44px] rounded-xl hover:bg-[#F0F2F5] text-xs sm:text-sm font-semibold text-[#050505] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap"
+                      className="min-h-[44px] rounded-xl hover:bg-[#F0F2F5] text-xs sm:text-sm font-semibold text-[#65676B] hover:text-[#050505] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap"
                     >
-                      <Camera className="w-4 h-4 text-[#45BD62] shrink-0" />
+                      <Camera className="w-[18px] h-[18px] text-[#45BD62] shrink-0" />
                       <span>Photo</span>
                     </motion.button>
                     <motion.button
                       type="button"
                       whileTap={{ scale: 0.96 }}
                       onClick={() => handleOpenCreate('reel')}
-                      className="min-h-[44px] rounded-xl hover:bg-[#F0F2F5] text-xs sm:text-sm font-semibold text-[#050505] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap"
+                      className="min-h-[44px] rounded-xl hover:bg-[#F0F2F5] text-xs sm:text-sm font-semibold text-[#65676B] hover:text-[#050505] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap"
                     >
-                      <Clapperboard className="w-4 h-4 text-[#1877F2] shrink-0" />
+                      <Clapperboard className="w-[18px] h-[18px] text-[#F3425F] shrink-0" />
                       <span className="sm:hidden">Reel</span>
-                      <span className="hidden sm:inline">Video / Reel</span>
+                      <span className="hidden sm:inline">Reel / Video</span>
                     </motion.button>
                     <motion.button
                       type="button"
                       whileTap={{ scale: 0.96 }}
-                      onClick={() => handleOpenCreate('text')}
-                      className="min-h-[44px] rounded-xl hover:bg-[#F0F2F5] text-xs sm:text-sm font-semibold text-[#050505] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap"
+                      onClick={() => handleOpenCreate('text', { openFeeling: true })}
+                      className="min-h-[44px] rounded-xl hover:bg-[#F0F2F5] text-xs sm:text-sm font-semibold text-[#65676B] hover:text-[#050505] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap"
                     >
-                      <Smile className="w-4 h-4 text-[#F7B928] shrink-0" />
-                      <span>Feeling</span>
+                      <Smile className="w-[18px] h-[18px] text-[#F7B928] shrink-0" />
+                      <span className="sm:hidden">Feeling</span>
+                      <span className="hidden sm:inline">Feeling / activity</span>
                     </motion.button>
                   </div>
                 </div>
 
                 {/* Animated Feed Filter Switcher + Mobile Saved Shortcut */}
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-2 px-2.5 sm:px-0 py-0.5">
                   <div className="flex items-center gap-1 p-1 rounded-xl bg-white border border-[#E4E6EB] w-fit overflow-x-auto no-scrollbar">
                     {(
                       [
@@ -1203,7 +1330,7 @@ function CampusWorkspace() {
                           key={f.id}
                           type="button"
                           onClick={() => setFeedFilter(f.id)}
-                          className={`relative px-3 sm:px-3.5 min-h-[34px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                          className={`relative px-3 sm:px-3.5 min-h-[36px] rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                             active ? 'text-[#1877F2]' : 'text-[#65676B] hover:text-[#050505]'
                           }`}
                         >
@@ -1233,7 +1360,7 @@ function CampusWorkspace() {
                     <button
                       type="button"
                       onClick={() => setActiveTab('saved')}
-                      className="md:hidden inline-flex items-center gap-1.5 px-3 min-h-[38px] rounded-xl bg-white border border-[#E4E6EB] text-xs font-semibold text-[#050505] hover:bg-[#F0F2F5] shadow-2xs whitespace-nowrap"
+                      className="md:hidden inline-flex items-center gap-1.5 px-3 min-h-[42px] rounded-xl bg-white border border-[#E4E6EB] text-xs font-semibold text-[#050505] hover:bg-[#F0F2F5] shadow-2xs whitespace-nowrap"
                     >
                       <Bookmark className="w-3.5 h-3.5 text-[#1877F2]" />
                       <span>Saved</span>
@@ -1246,7 +1373,7 @@ function CampusWorkspace() {
                   </div>
                 </div>
 
-                <div className="lg:hidden empty:hidden">
+                <div className="lg:hidden px-2.5 sm:px-0 empty:hidden">
                   <PWAInstallButton variant="card" />
                 </div>
 
@@ -1329,7 +1456,7 @@ function CampusWorkspace() {
                     </button>
                   </div>
                 ) : (
-                  <div className="space-y-3 sm:space-y-4">
+                  <div className="space-y-2 sm:space-y-4">
                     {filteredPosts.map((post, idx) => (
                       <PostCard
                         key={post.id}
@@ -1440,11 +1567,15 @@ function CampusWorkspace() {
                               <button
                                 type="button"
                                 onClick={async () => {
-                                  await acceptFriendRequest(student, req);
-                                  showToast(`You and ${requester.fullName} are now friends!`, {
-                                    label: 'Message',
-                                    onClick: () => openChatWithStudent(requester),
-                                  });
+                                  try {
+                                    await acceptFriendRequest(student, req);
+                                    showToast(`You and ${requester.fullName} are now friends!`, {
+                                      label: 'Message',
+                                      onClick: () => openChatWithStudent(requester),
+                                    });
+                                  } catch (err) {
+                                    showToast(getReadableErrorMessage(err, 'Could not accept friend request.'));
+                                  }
                                 }}
                                 className="h-8 rounded-lg bg-[#1877F2] text-white text-[11px] font-semibold hover:bg-[#166FE5] inline-flex items-center justify-center gap-1 transition-colors"
                               >
@@ -1453,7 +1584,14 @@ function CampusWorkspace() {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => void removeFriendship(req.id)}
+                                onClick={async () => {
+                                  try {
+                                    await removeFriendship(req.id);
+                                    showToast('Friend request removed.');
+                                  } catch (err) {
+                                    showToast(getReadableErrorMessage(err, 'Could not remove friend request.'));
+                                  }
+                                }}
                                 className="h-7 rounded-lg bg-[#E4E6EB] text-[#050505] text-[11px] font-semibold hover:bg-[#D8DADF] transition-colors"
                               >
                                 Delete
@@ -1499,8 +1637,11 @@ function CampusWorkspace() {
                                   alt={s.fullName}
                                   className="w-8 h-8 rounded-full object-cover border border-slate-200"
                                 />
-                                {isFriend && (
-                                  <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#31A24C] border-2 border-white" />
+                                {onlineUids.has(s.uid) && (
+                                  <span
+                                    title="Online now"
+                                    className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#31A24C] border-2 border-white"
+                                  />
                                 )}
                               </div>
                               <div className="min-w-0 flex-1">
@@ -1549,10 +1690,43 @@ function CampusWorkspace() {
                 verifiedUids={verifiedUids}
                 userReactions={userReactions}
                 savedPostIds={savedPostIds}
+                friendships={friendships}
                 onReact={handleReact}
                 onToggleSave={handleToggleSave}
                 onOpenComments={setCommentsPost}
                 onOpenShare={setSharePost}
+                onAddFriend={async (targetUid) => {
+                  try {
+                    await sendFriendRequest(student, targetUid);
+                    showToast('Friend request sent.');
+                  } catch (err) {
+                    showToast(getReadableErrorMessage(err, 'Could not send friend request.'));
+                  }
+                }}
+                onAcceptFriend={async (friendship) => {
+                  try {
+                    await acceptFriendRequest(student, friendship);
+                    const requester = studentsByUid[friendship.requesterUid];
+                    showToast(
+                      requester
+                        ? `You and ${requester.fullName} are now friends!`
+                        : 'Friend request accepted!'
+                    );
+                  } catch (err) {
+                    showToast(getReadableErrorMessage(err, 'Could not accept friend request.'));
+                  }
+                }}
+                onCopyLink={(reel) => {
+                  const link = `${window.location.origin}/?reel=${encodeURIComponent(reel.id)}`;
+                  if (navigator.clipboard?.writeText) {
+                    void navigator.clipboard.writeText(link).then(
+                      () => showToast('Reel link copied to clipboard.'),
+                      () => showToast('Unable to copy link.')
+                    );
+                  } else {
+                    showToast('Reel link ready to share.');
+                  }
+                }}
                 onOpenCreateReel={() => handleOpenCreate('reel')}
                 onOpenAuthor={handleOpenAuthor}
                 onViewReel={handleRecordReelView}
@@ -1573,31 +1747,44 @@ function CampusWorkspace() {
                 currentUid={user.uid}
                 students={studentsList}
                 friendships={friendships}
+                onlineUids={onlineUids}
                 loading={studentsLoading}
                 onSelectStudent={openProfilePage}
                 onMessageStudent={openChatWithStudent}
                 onSendRequest={async (targetUid) => {
-                  await sendFriendRequest(student, targetUid);
-                  showToast('Friend request sent.');
+                  try {
+                    await sendFriendRequest(student, targetUid);
+                    showToast('Friend request sent.');
+                  } catch (err) {
+                    showToast(getReadableErrorMessage(err, 'Could not send friend request.'));
+                  }
                 }}
                 onAcceptRequest={async (friendship) => {
-                  await acceptFriendRequest(student, friendship);
-                  const requester = studentsByUid[friendship.requesterUid];
-                  showToast(
-                    requester
-                      ? `You and ${requester.fullName} are now friends!`
-                      : 'Friend request accepted!',
-                    {
-                      label: 'Message',
-                      onClick: () => {
-                        setSelectedChatUid(friendship.requesterUid);
-                        setActiveTab('messages');
-                      },
-                    }
-                  );
+                  try {
+                    await acceptFriendRequest(student, friendship);
+                    const requester = studentsByUid[friendship.requesterUid];
+                    showToast(
+                      requester
+                        ? `You and ${requester.fullName} are now friends!`
+                        : 'Friend request accepted!',
+                      {
+                        label: 'Message',
+                        onClick: () => {
+                          setSelectedChatUid(friendship.requesterUid);
+                          setActiveTab('messages');
+                        },
+                      }
+                    );
+                  } catch (err) {
+                    showToast(getReadableErrorMessage(err, 'Could not accept friend request.'));
+                  }
                 }}
                 onRemoveFriendship={async (pairId) => {
-                  await removeFriendship(pairId);
+                  try {
+                    await removeFriendship(pairId);
+                  } catch (err) {
+                    showToast(getReadableErrorMessage(err, 'Could not update friendship.'));
+                  }
                 }}
               />
             </motion.div>
@@ -1616,18 +1803,27 @@ function CampusWorkspace() {
                 students={studentsList}
                 friendships={friendships}
                 threads={chatThreads}
+                onlineUids={onlineUids}
                 selectedFriendUid={selectedChatUid}
                 onSelectFriendUid={setSelectedChatUid}
                 onOpenStudentProfile={openProfilePage}
                 onOpenFriendsTab={() => setActiveTab('friends')}
                 onAcceptRequestAndChat={async (f, requester) => {
-                  await acceptFriendRequest(student, f);
-                  setSelectedChatUid(requester.uid);
-                  showToast(`You can now message ${requester.fullName}!`);
+                  try {
+                    await acceptFriendRequest(student, f);
+                    setSelectedChatUid(requester.uid);
+                    showToast(`You can now message ${requester.fullName}!`);
+                  } catch (err) {
+                    showToast(getReadableErrorMessage(err, 'Could not accept friend request.'));
+                  }
                 }}
                 onDeclineRequest={async (pairId) => {
-                  await removeFriendship(pairId);
-                  showToast('Friend request removed.');
+                  try {
+                    await removeFriendship(pairId);
+                    showToast('Friend request removed.');
+                  } catch (err) {
+                    showToast(getReadableErrorMessage(err, 'Could not remove friend request.'));
+                  }
                 }}
                 onLightboxImage={(src, title) => setLightbox({ src, title })}
                 onToast={showToast}
@@ -1700,7 +1896,9 @@ function CampusWorkspace() {
               profile={activeProfile}
               currentUid={user.uid}
               isAdmin={isFirestoreAdmin}
-              studentPosts={livePosts.filter((p) => p.authorUid === activeProfile.uid)}
+              studentPosts={livePosts.filter(
+                (p) => p.authorUid === activeProfile.uid && p.kind !== 'story'
+              )}
               allStudents={studentsList}
               friendships={friendships}
               userReactions={userReactions}
@@ -1755,8 +1953,12 @@ function CampusWorkspace() {
       <CreatePostModal
         open={createOpen}
         initialKind={createInitialKind}
+        initialOpenFeeling={createOpenFeeling}
         student={student}
-        onClose={() => setCreateOpen(false)}
+        onClose={() => {
+          setCreateOpen(false);
+          setCreateOpenFeeling(false);
+        }}
         onPublished={(msg) => {
           setStudent((prev) => (prev ? { ...prev, postsCount: prev.postsCount + 1 } : prev));
           showToast(msg);
@@ -1787,11 +1989,13 @@ function CampusWorkspace() {
       <StoryViewerModal
         stories={activeStoryPosts}
         initialIndex={storyViewer ? storyViewer.index : null}
+        currentUid={user.uid}
+        isAdmin={isFirestoreAdmin}
         verifiedUids={verifiedUids}
         onClose={() => setStoryViewer(null)}
         onOpenAuthor={handleOpenAuthor}
         onOpenComments={setCommentsPost}
-        onWatchReels={() => setActiveTab('reels')}
+        onDeleteStory={handleDeletePost}
       />
 
       <AdminPanelModal
@@ -1876,11 +2080,13 @@ function CampusWorkspace() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10, scale: 0.96 }}
             transition={{ type: 'spring', stiffness: 400, damping: 28 }}
-            className="fixed top-16 md:top-auto md:bottom-6 inset-x-2.5 sm:inset-x-auto sm:right-6 z-50 bg-[#050505]/95 backdrop-blur-md text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center justify-between gap-3 text-xs sm:text-sm font-medium max-w-md sm:max-w-sm"
+            className="fixed top-[54px] md:top-auto md:bottom-6 inset-x-2.5 sm:inset-x-auto sm:right-6 z-50 bg-[#050505]/95 backdrop-blur-md text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center justify-between gap-3 text-xs sm:text-sm font-medium max-w-md sm:max-w-sm"
           >
             <span className="flex items-center gap-2 min-w-0">
               <CheckCircle2 className="w-4 h-4 text-[#45BD62] shrink-0" />
-              <span className="truncate">{toast.message}</span>
+              <span className="truncate">
+                <AppleEmojiText text={toast.message} />
+              </span>
             </span>
             {toast.actionLabel && toast.onAction && (
               <button

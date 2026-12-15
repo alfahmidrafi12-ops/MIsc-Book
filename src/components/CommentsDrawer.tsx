@@ -8,8 +8,12 @@ import {
   fetchPostComments,
   formatRelativeTime,
 } from '../lib/campusService';
+import { getReadableErrorMessage } from '../lib/firebase';
 import { AssetImage } from './AssetImage';
 import { VerifiedBadge } from './VerifiedBadge';
+import { AppleEmoji, AppleEmojiText } from './AppleEmoji';
+
+const QUICK_COMMENT_EMOJIS = ['❤️', '😂', '😍', '🔥', '👏', '😮', '😢', '🙌'];
 
 interface CommentsDrawerProps {
   post: CampusPost | null;
@@ -42,7 +46,7 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
         if (active) setComments(items);
       })
       .catch((err) => {
-        if (active) setError(err instanceof Error ? err.message : 'Unable to load comments.');
+        if (active) setError(getReadableErrorMessage(err, 'Unable to load comments.'));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -63,7 +67,7 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
       setText('');
       onCommentAdded(post.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not send comment.');
+      setError(getReadableErrorMessage(err, 'Could not send comment.'));
     } finally {
       setSubmitting(false);
     }
@@ -75,7 +79,7 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
       await deletePostComment(post.id, commentId);
       setComments((prev) => prev.filter((c) => c.id !== commentId));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delete comment.');
+      setError(getReadableErrorMessage(err, 'Could not delete comment.'));
     }
   };
 
@@ -175,7 +179,7 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
                               </span>
                             </div>
                             <p className="text-sm text-slate-800 mt-0.5 break-words">
-                              {comment.text}
+                              <AppleEmojiText text={comment.text} />
                             </p>
                           </div>
                           <span className="text-[11px] text-slate-400 pl-2 mt-0.5 inline-block">
@@ -200,37 +204,53 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
               )}
             </div>
 
-            <form
-              onSubmit={handleSubmit}
-              className="p-3.5 sm:p-4 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] sm:pb-4 border-t border-[#E4E6EB] bg-[#F0F2F5]/60 sm:rounded-b-2xl flex items-center gap-2.5"
-            >
-              <AssetImage
-                src={student.avatarUrl}
-                alt={student.fullName}
-                className="w-8 h-8 rounded-full object-cover border border-[#E4E6EB] shrink-0"
-              />
-              <input
-                type="text"
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                maxLength={SCHEMA_LIMITS.commentMax}
-                placeholder="Write a comment..."
-                className="flex-1 h-10 px-3.5 rounded-full border border-[#E4E6EB] bg-white text-sm text-[#050505] focus:outline-none focus:border-[#1877F2] focus:ring-2 focus:ring-[#1877F2]/15 transition-all"
-              />
-              <motion.button
-                type="submit"
-                whileTap={{ scale: 0.94 }}
-                disabled={submitting || !text.trim()}
-                className="h-10 px-4 rounded-full bg-[#1877F2] text-white text-sm font-semibold hover:bg-[#166FE5] disabled:opacity-50 inline-flex items-center gap-1.5 shrink-0 transition-colors"
+            <div className="border-t border-[#E4E6EB] bg-[#F0F2F5]/60 sm:rounded-b-2xl">
+              <div className="px-3.5 pt-2 flex items-center justify-between gap-1 overflow-x-auto no-scrollbar">
+                {QUICK_COMMENT_EMOJIS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    onClick={() => setText((prev) => `${prev}${emoji}`.slice(0, SCHEMA_LIMITS.commentMax))}
+                    className="min-w-[40px] min-h-[38px] rounded-xl hover:bg-white active:scale-90 transition-all flex items-center justify-center shrink-0"
+                    aria-label={`Insert ${emoji}`}
+                  >
+                    <AppleEmoji emoji={emoji} sizeClassName="w-6 h-6" eager />
+                  </button>
+                ))}
+              </div>
+
+              <form
+                onSubmit={handleSubmit}
+                className="px-3.5 py-2.5 sm:px-4 sm:py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:pb-3.5 flex items-center gap-2.5"
               >
-                {submitting ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Send className="w-4 h-4" />
-                )}
-                <span>Send</span>
-              </motion.button>
-            </form>
+                <AssetImage
+                  src={student.avatarUrl}
+                  alt={student.fullName}
+                  className="w-8 h-8 rounded-full object-cover border border-[#E4E6EB] shrink-0"
+                />
+                <input
+                  type="text"
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  maxLength={SCHEMA_LIMITS.commentMax}
+                  placeholder="Write a comment..."
+                  className="flex-1 h-11 px-3.5 rounded-full border border-[#E4E6EB] bg-white text-sm text-[#050505] focus:outline-none focus:border-[#1877F2] focus:ring-2 focus:ring-[#1877F2]/15 transition-all"
+                />
+                <motion.button
+                  type="submit"
+                  whileTap={{ scale: 0.94 }}
+                  disabled={submitting || !text.trim()}
+                  className="h-11 px-4 rounded-full bg-[#1877F2] text-white text-sm font-semibold hover:bg-[#166FE5] disabled:opacity-50 inline-flex items-center gap-1.5 shrink-0 transition-colors"
+                >
+                  {submitting ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Send className="w-4 h-4" />
+                  )}
+                  <span>Send</span>
+                </motion.button>
+              </form>
+            </div>
           </motion.div>
         </motion.div>
       )}

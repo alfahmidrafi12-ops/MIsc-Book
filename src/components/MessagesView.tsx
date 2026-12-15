@@ -2,25 +2,34 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
+  Ban,
   Check,
+  CheckCheck,
+  Copy,
+  CornerUpLeft,
   ImagePlus,
   Loader2,
   MessageCircle,
+  MoreHorizontal,
   Search,
   Send,
   Smile,
+  Trash2,
   UserPlus,
   Users,
   X,
 } from 'lucide-react';
 import {
   ChatMessage,
+  ChatReplyRef,
   ChatThread,
   Friendship,
   SCHEMA_LIMITS,
   StudentProfile,
 } from '../types/campus';
 import {
+  deleteMessageForEveryone,
+  deleteMessageForMe,
   formatRelativeTime,
   getFriendshipPairId,
   getTimestampMillis,
@@ -31,13 +40,16 @@ import {
 } from '../lib/campusService';
 import { compressImageFile, uploadImageAsset } from '../lib/mediaPipeline';
 import {
+  getPureEmojiCount,
   getRecentEmojis,
   IOS_EMOJI_CATEGORIES,
   saveRecentEmoji,
+  tokenizeAppleEmojiText,
 } from '../data/iosEmojis';
 import { AssetImage } from './AssetImage';
 import { MediaRenderer } from './MediaRenderer';
 import { VerifiedBadge } from './VerifiedBadge';
+import { AppleEmoji, AppleEmojiText } from './AppleEmoji';
 
 interface PendingChatPhoto {
   dataUrl: string;
@@ -50,6 +62,7 @@ interface MessagesViewProps {
   students: StudentProfile[];
   friendships: Friendship[];
   threads: ChatThread[];
+  onlineUids?: Set<string>;
   selectedFriendUid: string | null;
   onSelectFriendUid: (uid: string | null) => void;
   onOpenStudentProfile: (student: StudentProfile) => void;
@@ -65,6 +78,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   students,
   friendships,
   threads,
+  onlineUids,
   selectedFriendUid,
   onSelectFriendUid,
   onOpenStudentProfile,
@@ -91,10 +105,19 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   const [activeEmojiCatId, setActiveEmojiCatId] = useState<string>(IOS_EMOJI_CATEGORIES[0].id);
   const [recentEmojis, setRecentEmojis] = useState<string[]>(() => getRecentEmojis());
 
+  const [replyTarget, setReplyTarget] = useState<ChatMessage | null>(null);
+  const [actionMessage, setActionMessage] = useState<ChatMessage | null>(null);
+  const [deletingAction, setDeletingAction] = useState<'me' | 'everyone' | null>(null);
+  const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
+
   const scrollAnchorRef = useRef<HTMLDivElement>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const draftInputRef = useRef<HTMLInputElement>(null);
   const emojiContainerRef = useRef<HTMLDivElement>(null);
+  const messageRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const holdTimerRef = useRef<number | null>(null);
+  const pointerOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const longPressTriggeredRef = useRef(false);
 
   const studentsByUid = useMemo(() => {
     const map: Record<string, StudentProfile> = {};
@@ -156,6 +179,8 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   useEffect(() => {
     setEmojiOpen(false);
     setPendingPhoto(null);
+    setReplyTarget(null);
+    setActionMessage(null);
   }, [activeFriend?.uid]);
 
   useEffect(() => {
@@ -178,6 +203,15 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [emojiOpen]);
+
+  useEffect(() => {
+    if (!actionMessage) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActionMessage(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [actionMessage]);
 
   useEffect(() => {
     if (!activePairId) {
@@ -203,19 +237,70 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
     return unsub;
   }, [activePairId, currentStudent.uid, retryKey]);
 
+  const unseenIncoming = useMemo(
+    () => messages.filter((m) => m.recipientUid === currentStudent.uid && !m.seenAt),
+    [messages, currentStudent.uid]
+  );
+
   useEffect(() => {
-    if (
-      activeThread &&
-      activeThread.unreadByUid === currentStudent.uid &&
-      (activeThread.unreadCount || 0) > 0
-    ) {
-      void markChatThreadRead(currentStudent.uid, activeThread);
+    if (!activeFriend) return;
+    const needsClear =
+      Boolean(activeThread) &&
+      activeThread!.unreadByUid === currentStudent.uid &&
+      (activeThread!.unreadCount || 0) > 0;
+    if (needsClear || unseenIncoming.length > 0) {
+      void markChatThreadRead(currentStudent.uid, activeThread, unseenIncoming);
     }
-  }, [activeThread, currentStudent.uid, messages.length]);
+  }, [activeFriend, activeThread, currentStudent.uid, unseenIncoming]);
+
+  const visibleMessages = useMemo(
+    () =>
+      messages.filter(
+        (m) => !(m.deletedForUids && m.deletedForUids.includes(currentStudent.uid))
+      ),
+    [messages, currentStudent.uid]
+  );
+
+  const messageReceiptState = useMemo(() => {
+    let lastPartnerMsgMs = 0;
+    for (const m of messages) {
+      if (activeFriend && m.senderUid === activeFriend.uid) {
+        const ms = getTimestampMillis(m.createdAt);
+        if (ms > lastPartnerMsgMs) lastPartnerMsgMs = ms;
+      }
+    }
+    const threadMarkedReadByPartner =
+      Boolean(activeThread) &&
+      Boolean(activeFriend) &&
+      activeThread!.lastMessageSenderUid === currentStudent.uid &&
+      activeThread!.unreadByUid !== activeFriend!.uid;
+
+    const isSeenByPartner = (m: ChatMessage): boolean => {
+      if (m.senderUid !== currentStudent.uid) return false;
+      if (m.seenAt) return true;
+      const msgMs = getTimestampMillis(m.createdAt);
+      if (lastPartnerMsgMs > 0 && msgMs > 0 && msgMs <= lastPartnerMsgMs) return true;
+      if (threadMarkedReadByPartner && activeThread?.lastMessageId === m.id) return true;
+      return false;
+    };
+
+    let lastMineIdx = -1;
+    let lastSeenMineIdx = -1;
+    let lastUnseenMineIdx = -1;
+    visibleMessages.forEach((m, idx) => {
+      if (m.senderUid === currentStudent.uid && !m.deletedForEveryone) {
+        lastMineIdx = idx;
+        if (isSeenByPartner(m)) lastSeenMineIdx = idx;
+        else lastUnseenMineIdx = idx;
+      }
+    });
+
+    return { isSeenByPartner, lastMineIdx, lastSeenMineIdx, lastUnseenMineIdx };
+  }, [messages, visibleMessages, activeFriend, activeThread, currentStudent.uid]);
 
   useEffect(() => {
     scrollAnchorRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length, activeFriend?.uid]);
+  }, [visibleMessages.length, activeFriend?.uid]);
 
   const handlePickPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -258,12 +343,28 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
     });
   };
 
+  const buildReplyRef = (target: ChatMessage | null): ChatReplyRef | null => {
+    if (!target || target.deletedForEveryone) return null;
+    const senderName =
+      target.senderUid === currentStudent.uid
+        ? currentStudent.fullName
+        : activeFriend?.fullName || 'Classmate';
+    return {
+      messageId: target.id,
+      senderUid: target.senderUid,
+      senderName,
+      text: (target.text || '').trim().slice(0, 300),
+      ...(target.mediaAssetId ? { hasPhoto: true } : {}),
+    };
+  };
+
   const handleSendText = async (overrideText?: string) => {
     if (!activeFriend || sending || preparingPhoto) return;
     const content = (overrideText ?? draft).trim();
     const attached = overrideText ? null : pendingPhoto;
     if (!content && !attached) return;
 
+    const replyPayload = overrideText ? null : buildReplyRef(replyTarget);
     setSending(true);
     setEmojiOpen(false);
     try {
@@ -274,15 +375,86 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
           mimeType: attached.mimeType,
         });
       }
-      await sendDirectMessage(currentStudent, activeFriend.uid, content, mediaAssetId);
+      await sendDirectMessage(
+        currentStudent,
+        activeFriend.uid,
+        content,
+        mediaAssetId,
+        replyPayload,
+        activeThread
+      );
       if (!overrideText) {
         setDraft('');
         setPendingPhoto(null);
+        setReplyTarget(null);
       }
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Could not send message.');
     } finally {
       setSending(false);
+    }
+  };
+
+  const clearHoldTimer = () => {
+    if (holdTimerRef.current) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    pointerOriginRef.current = null;
+  };
+
+  const startHoldTimer = (msg: ChatMessage, clientX: number, clientY: number) => {
+    clearHoldTimer();
+    longPressTriggeredRef.current = false;
+    pointerOriginRef.current = { x: clientX, y: clientY };
+    holdTimerRef.current = window.setTimeout(() => {
+      longPressTriggeredRef.current = true;
+      try {
+        navigator.vibrate?.(12);
+      } catch {
+        // Ignore unsupported vibration
+      }
+      setActionMessage(msg);
+    }, 420);
+  };
+
+  const handleJumpToReply = (messageId: string) => {
+    const el = messageRefs.current[messageId];
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setHighlightedMsgId(messageId);
+    window.setTimeout(() => {
+      setHighlightedMsgId((cur) => (cur === messageId ? null : cur));
+    }, 1500);
+  };
+
+  const handleDeleteForMe = async (msg: ChatMessage) => {
+    if (!activePairId || deletingAction) return;
+    setDeletingAction('me');
+    try {
+      await deleteMessageForMe(activePairId, msg.id, currentStudent.uid);
+      if (replyTarget?.id === msg.id) setReplyTarget(null);
+      setActionMessage(null);
+      onToast('Message deleted for you.');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Could not delete message.');
+    } finally {
+      setDeletingAction(null);
+    }
+  };
+
+  const handleDeleteForEveryone = async (msg: ChatMessage) => {
+    if (!activePairId || deletingAction) return;
+    setDeletingAction('everyone');
+    try {
+      await deleteMessageForEveryone(activePairId, msg.id, activeThread);
+      if (replyTarget?.id === msg.id) setReplyTarget(null);
+      setActionMessage(null);
+      onToast('Message deleted for everyone.');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Could not unsend message.');
+    } finally {
+      setDeletingAction(null);
     }
   };
 
@@ -318,7 +490,13 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
 
   return (
     <div className="max-w-5xl mx-auto">
-      <div className="fb-card overflow-hidden grid grid-cols-1 md:grid-cols-12 h-[calc(100dvh-134px-env(safe-area-inset-bottom,0px))] md:h-[calc(100vh-116px)] min-h-[320px]">
+      <div
+        className={`bg-white md:border border-[#E4E6EB] rounded-none md:rounded-2xl md:shadow-[0_1px_3px_rgba(15,23,42,0.06)] overflow-hidden grid grid-cols-1 md:grid-cols-12 min-h-[340px] ${
+          activeFriend
+            ? 'h-[calc(100dvh-48px-env(safe-area-inset-bottom,0px))] md:h-[calc(100vh-116px)]'
+            : 'h-[calc(100dvh-100px-env(safe-area-inset-bottom,0px))] md:h-[calc(100vh-116px)]'
+        }`}
+      >
         {/* Left Conversation & Friends List */}
         <aside
           className={`md:col-span-5 lg:col-span-4 border-b md:border-b-0 md:border-r border-[#E4E6EB] flex flex-col min-h-0 bg-white ${
@@ -493,7 +671,12 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                         alt={friend.fullName}
                         className="w-12 h-12 rounded-full object-cover border border-[#E4E6EB]"
                       />
-                      <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#31A24C] border-2 border-white" />
+                      {onlineUids?.has(friend.uid) && (
+                        <span
+                          title="Online now"
+                          className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#31A24C] border-2 border-white"
+                        />
+                      )}
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
@@ -515,13 +698,22 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                       </div>
                       <div className="flex items-center justify-between gap-2 mt-0.5">
                         <p
-                          className={`text-xs truncate ${
+                          className={`text-xs truncate flex items-center gap-1 min-w-0 ${
                             unread > 0
                               ? 'font-semibold text-[#1877F2]'
                               : 'text-[#65676B]'
                           }`}
                         >
-                          {lastPreview}
+                          {thread &&
+                            thread.lastMessageSenderUid === currentStudent.uid &&
+                            (thread.unreadByUid !== friend.uid ? (
+                              <CheckCheck className="w-3.5 h-3.5 text-[#1877F2] shrink-0" />
+                            ) : (
+                              <Check className="w-3.5 h-3.5 text-[#65676B] shrink-0" />
+                            ))}
+                          <span className="truncate">
+                            <AppleEmojiText text={lastPreview} />
+                          </span>
                         </p>
                         {unread > 0 && (
                           <span className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-[#1877F2] text-white text-[10px] font-bold font-mono-tabular inline-flex items-center justify-center shrink-0">
@@ -573,19 +765,30 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                     onClick={() => onOpenStudentProfile(activeFriend)}
                     className="flex items-center gap-2.5 min-w-0 text-left group"
                   >
-                    <AssetImage
-                      src={activeFriend.avatarUrl}
-                      alt={activeFriend.fullName}
-                      className="w-10 h-10 rounded-full object-cover border border-[#E4E6EB] shrink-0"
-                    />
+                    <div className="relative shrink-0">
+                      <AssetImage
+                        src={activeFriend.avatarUrl}
+                        alt={activeFriend.fullName}
+                        className="w-10 h-10 rounded-full object-cover border border-[#E4E6EB]"
+                      />
+                      {onlineUids?.has(activeFriend.uid) && (
+                        <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#31A24C] border-2 border-white" />
+                      )}
+                    </div>
                     <div className="min-w-0">
                       <p className="font-display text-sm sm:text-base font-bold text-[#050505] flex items-center gap-1 group-hover:text-[#1877F2] transition-colors min-w-0">
                         <span className="truncate">{activeFriend.fullName}</span>
                         {activeFriend.isVerified && <VerifiedBadge size="xs" />}
                       </p>
                       <p className="text-[11px] text-[#65676B] truncate">
-                        <span className="font-mono-tabular">{activeFriend.schoolId}</span> ·{' '}
-                        {activeFriend.gradeClass}
+                        {onlineUids?.has(activeFriend.uid) ? (
+                          <span className="text-[#31A24C] font-semibold">Active now</span>
+                        ) : (
+                          <>
+                            <span className="font-mono-tabular">{activeFriend.schoolId}</span> ·{' '}
+                            {activeFriend.gradeClass}
+                          </>
+                        )}
                       </p>
                     </div>
                   </button>
@@ -621,7 +824,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                       Try Again
                     </button>
                   </div>
-                ) : messages.length === 0 ? (
+                ) : visibleMessages.length === 0 ? (
                   <div className="h-full flex flex-col items-center justify-center text-center py-8 space-y-3.5">
                     <AssetImage
                       src={activeFriend.avatarUrl}
@@ -633,7 +836,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                         You&apos;re friends with {activeFriend.fullName}
                       </p>
                       <p className="text-xs text-[#65676B] mt-0.5">
-                        Say hello, share photos, or send emojis!
+                        Say hello, share photos, or hold any message to reply or delete.
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center justify-center gap-2 max-w-sm">
@@ -643,18 +846,18 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                           type="button"
                           disabled={sending}
                           onClick={() => void handleSendText(starter)}
-                          className="px-3.5 py-2 rounded-full bg-white hover:bg-[#E7F3FF] border border-[#E4E6EB] hover:border-[#1877F2]/35 text-[#050505] hover:text-[#1877F2] text-xs font-semibold transition-colors disabled:opacity-50 shadow-2xs"
+                          className="px-3.5 min-h-[40px] py-2 rounded-full bg-white hover:bg-[#E7F3FF] border border-[#E4E6EB] hover:border-[#1877F2]/35 text-[#050505] hover:text-[#1877F2] text-xs font-semibold transition-colors disabled:opacity-50 shadow-2xs inline-flex items-center gap-1"
                         >
-                          {starter}
+                          <AppleEmojiText text={starter} />
                         </button>
                       ))}
                     </div>
                   </div>
                 ) : (
-                  messages.map((msg, idx) => {
+                  visibleMessages.map((msg, idx) => {
                     const isMine = msg.senderUid === currentStudent.uid;
-                    const prevMsg = idx > 0 ? messages[idx - 1] : null;
-                    const nextMsg = idx < messages.length - 1 ? messages[idx + 1] : null;
+                    const prevMsg = idx > 0 ? visibleMessages[idx - 1] : null;
+                    const nextMsg = idx < visibleMessages.length - 1 ? visibleMessages[idx + 1] : null;
                     const isPrevSameSender = prevMsg?.senderUid === msg.senderUid;
                     const isNextSameSender = nextMsg?.senderUid === msg.senderUid;
 
@@ -665,58 +868,226 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                       isNextSameSender ? 'rounded-bl-md' : 'rounded-bl-md'
                     } rounded-r-2xl`;
 
-                    const hasPhoto = Boolean(msg.mediaAssetId);
-                    const hasText = Boolean(msg.text);
+                    const isUnsent = Boolean(msg.deletedForEveryone);
+                    const hasPhoto = !isUnsent && Boolean(msg.mediaAssetId);
+                    const hasText = !isUnsent && Boolean(msg.text);
+                    const pureEmojiCount =
+                      hasText && !hasPhoto && !msg.replyTo ? getPureEmojiCount(msg.text) : 0;
+                    const isJumboEmoji = pureEmojiCount >= 1 && pureEmojiCount <= 3;
+                    const showSeenBadge = idx === messageReceiptState.lastSeenMineIdx;
+                    const showSentBadge =
+                      idx === messageReceiptState.lastUnseenMineIdx &&
+                      idx >= messageReceiptState.lastMineIdx;
+                    const isHighlighted = highlightedMsgId === msg.id;
 
                     return (
                       <motion.div
                         key={msg.id}
+                        ref={(el) => {
+                          messageRefs.current[msg.id] = el;
+                        }}
                         initial={{ opacity: 0, y: 4 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.14 }}
-                        className={`flex flex-col ${isMine ? 'items-end' : 'items-start'} ${
+                        className={`group flex flex-col ${isMine ? 'items-end' : 'items-start'} ${
                           !isPrevSameSender && idx > 0 ? 'pt-2' : ''
                         }`}
                       >
                         <div
-                          className={`max-w-[82%] sm:max-w-[70%] overflow-hidden shadow-2xs ${
-                            hasPhoto ? 'p-1.5 space-y-1.5' : 'px-3.5 py-2'
-                          } text-sm leading-relaxed break-words ${
-                            isMine
-                              ? `bg-[#1877F2] text-white ${mineRadius}`
-                              : `bg-white border border-[#E4E6EB] text-[#050505] ${theirsRadius}`
+                          className={`flex items-end gap-1.5 max-w-full ${
+                            isMine ? 'flex-row' : 'flex-row-reverse'
                           }`}
                         >
-                          {hasPhoto && msg.mediaAssetId && (
-                            <div className="w-56 sm:w-64 max-w-full rounded-xl overflow-hidden bg-black/5">
-                              <MediaRenderer
-                                kind="photo"
-                                mediaAssetId={msg.mediaAssetId}
-                                alt="Chat photo attachment"
-                                compact
-                                onImageClick={(resolved) =>
-                                  onLightboxImage?.(
-                                    resolved,
-                                    isMine
-                                      ? `Photo sent to ${activeFriend.fullName}`
-                                      : `Photo from ${activeFriend.fullName}`
-                                  )
-                                }
-                              />
-                            </div>
-                          )}
-                          {hasText && (
-                            <p
-                              className={`${hasPhoto ? 'px-2 pb-1' : ''} font-['Inter','Apple_Color_Emoji','Segoe_UI_Emoji','Noto_Color_Emoji',sans-serif]`}
+                          {/* Desktop Quick Actions (Reply / Menu) */}
+                          <div className="hidden sm:flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity pb-1 shrink-0">
+                            {!isUnsent && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReplyTarget(msg);
+                                  draftInputRef.current?.focus();
+                                }}
+                                aria-label="Reply to message"
+                                title="Reply"
+                                className="w-7 h-7 rounded-full hover:bg-[#E4E6EB] text-[#65676B] hover:text-[#050505] flex items-center justify-center transition-colors"
+                              >
+                                <CornerUpLeft className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setActionMessage(msg)}
+                              aria-label="Message options"
+                              title="More options"
+                              className="w-7 h-7 rounded-full hover:bg-[#E4E6EB] text-[#65676B] hover:text-[#050505] flex items-center justify-center transition-colors"
                             >
-                              {msg.text}
-                            </p>
-                          )}
+                              <MoreHorizontal className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+
+                          {/* Touch/Mouse Holdable Bubble */}
+                          <div
+                            onPointerDown={(e) => {
+                              if (e.button !== 0 && e.pointerType === 'mouse') return;
+                              startHoldTimer(msg, e.clientX, e.clientY);
+                            }}
+                            onPointerMove={(e) => {
+                              if (!pointerOriginRef.current) return;
+                              const dx = Math.abs(e.clientX - pointerOriginRef.current.x);
+                              const dy = Math.abs(e.clientY - pointerOriginRef.current.y);
+                              if (dx > 10 || dy > 10) clearHoldTimer();
+                            }}
+                            onPointerUp={clearHoldTimer}
+                            onPointerCancel={clearHoldTimer}
+                            onContextMenu={(e) => {
+                              e.preventDefault();
+                              clearHoldTimer();
+                              setActionMessage(msg);
+                            }}
+                            title="Press and hold for Reply & Delete options"
+                            className={`max-w-[82%] sm:max-w-[72%] overflow-hidden select-none sm:select-text transition-all ${
+                              isHighlighted ? 'ring-2 ring-[#1877F2] ring-offset-2' : ''
+                            } ${
+                              isUnsent
+                                ? `px-3.5 py-2 rounded-2xl border border-dashed text-xs italic flex items-center gap-1.5 shadow-2xs ${
+                                    isMine
+                                      ? 'border-[#1877F2]/35 bg-[#E7F3FF]/60 text-[#65676B]'
+                                      : 'border-[#E4E6EB] bg-white/80 text-[#65676B]'
+                                  }`
+                                : isJumboEmoji
+                                  ? 'px-1 py-0.5 bg-transparent'
+                                  : `${hasPhoto || msg.replyTo ? 'p-1.5 space-y-1.5' : 'px-3.5 py-2'} text-sm leading-relaxed break-words shadow-2xs ${
+                                      isMine
+                                        ? `bg-[#1877F2] text-white ${mineRadius}`
+                                        : `bg-white border border-[#E4E6EB] text-[#050505] ${theirsRadius}`
+                                    }`
+                            }`}
+                          >
+                            {isUnsent ? (
+                              <>
+                                <Ban className="w-3.5 h-3.5 shrink-0 opacity-75" />
+                                <span>
+                                  {isMine
+                                    ? 'You unsent a message'
+                                    : `${activeFriend.fullName.split(' ')[0]} unsent a message`}
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                {msg.replyTo && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (!longPressTriggeredRef.current) {
+                                        handleJumpToReply(msg.replyTo!.messageId);
+                                      }
+                                    }}
+                                    className={`w-full text-left px-2.5 py-1.5 rounded-xl border-l-[3px] transition-colors ${
+                                      isMine
+                                        ? 'bg-white/15 border-white/85 text-white/95 hover:bg-white/20'
+                                        : 'bg-[#F0F2F5] border-[#1877F2] text-[#050505] hover:bg-[#E4E6EB]/75'
+                                    }`}
+                                  >
+                                    <p
+                                      className={`text-[10px] font-bold truncate ${
+                                        isMine ? 'text-white/90' : 'text-[#1877F2]'
+                                      }`}
+                                    >
+                                      {msg.replyTo.senderUid === currentStudent.uid
+                                        ? 'You'
+                                        : msg.replyTo.senderName}
+                                    </p>
+                                    <p
+                                      className={`text-[11px] truncate ${
+                                        isMine ? 'text-white/85' : 'text-[#65676B]'
+                                      }`}
+                                    >
+                                      {msg.replyTo.text ? (
+                                        <AppleEmojiText text={msg.replyTo.text} />
+                                      ) : msg.replyTo.hasPhoto ? (
+                                        'Photo'
+                                      ) : (
+                                        'Message'
+                                      )}
+                                    </p>
+                                  </button>
+                                )}
+                                {hasPhoto && msg.mediaAssetId && (
+                                  <div className="w-56 sm:w-64 max-w-full rounded-xl overflow-hidden bg-black/5">
+                                    <MediaRenderer
+                                      kind="photo"
+                                      mediaAssetId={msg.mediaAssetId}
+                                      alt="Chat photo attachment"
+                                      compact
+                                      onImageClick={(resolved) => {
+                                        if (longPressTriggeredRef.current) return;
+                                        onLightboxImage?.(
+                                          resolved,
+                                          isMine
+                                            ? `Photo sent to ${activeFriend.fullName}`
+                                            : `Photo from ${activeFriend.fullName}`
+                                        );
+                                      }}
+                                    />
+                                  </div>
+                                )}
+                                {hasText &&
+                                  (isJumboEmoji ? (
+                                    <div className="flex items-center gap-1 py-0.5">
+                                      {tokenizeAppleEmojiText(msg.text.trim())
+                                        .filter((t) => t.type === 'emoji')
+                                        .map((t, i) => (
+                                          <AppleEmoji
+                                            key={`${msg.id}-je-${i}`}
+                                            emoji={t.value}
+                                            sizeClassName={
+                                              pureEmojiCount === 1
+                                                ? 'w-12 h-12 sm:w-14 sm:h-14'
+                                                : 'w-9 h-9 sm:w-10 sm:h-10'
+                                            }
+                                            eager
+                                          />
+                                        ))}
+                                    </div>
+                                  ) : (
+                                    <p
+                                      className={
+                                        hasPhoto || msg.replyTo ? 'px-2 pb-1' : ''
+                                      }
+                                    >
+                                      <AppleEmojiText text={msg.text} />
+                                    </p>
+                                  ))}
+                              </>
+                            )}
+                          </div>
                         </div>
-                        {!isNextSameSender && (
-                          <span className="text-[10px] text-[#65676B] mt-1 px-1">
-                            {formatRelativeTime(msg.createdAt)}
-                          </span>
+
+                        {(!isNextSameSender || showSeenBadge || showSentBadge) && (
+                          <div className="flex items-center gap-1.5 mt-1 px-1 text-[10px] text-[#65676B]">
+                            {!isNextSameSender && (
+                              <span>{formatRelativeTime(msg.createdAt)}</span>
+                            )}
+                            {showSeenBadge && (
+                              <span className="inline-flex items-center gap-1 font-semibold text-[#1877F2]">
+                                {!isNextSameSender && <span aria-hidden="true">·</span>}
+                                <AssetImage
+                                  src={activeFriend.avatarUrl}
+                                  alt=""
+                                  className="w-3.5 h-3.5 rounded-full object-cover border border-white shadow-2xs"
+                                />
+                                <span>Seen</span>
+                              </span>
+                            )}
+                            {showSentBadge && (
+                              <span className="inline-flex items-center gap-0.5 font-medium text-[#65676B]">
+                                {!isNextSameSender && <span aria-hidden="true">·</span>}
+                                <Check className="w-3 h-3" />
+                                <span>Sent</span>
+                              </span>
+                            )}
+                          </div>
                         )}
                       </motion.div>
                     );
@@ -725,125 +1096,43 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                 <div ref={scrollAnchorRef} />
               </div>
 
-              {/* Composer + Pending Photo Preview + iOS Emoji Tray */}
+              {/* Composer + Reply Preview + Pending Photo Preview + Docked Mobile / Popover Desktop iOS Emoji Keyboard */}
               <div ref={emojiContainerRef} className="relative shrink-0 bg-white border-t border-[#E4E6EB]">
+                {/* Active Reply Banner */}
                 <AnimatePresence>
-                  {emojiOpen && (
+                  {replyTarget && (
                     <motion.div
-                      initial={{ opacity: 0, y: 12, scale: 0.98 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: 8, scale: 0.98 }}
-                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                      className="absolute bottom-full left-2 right-2 sm:left-3 sm:right-auto sm:w-[372px] mb-2 z-30 bg-white border border-[#E4E6EB] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[min(340px,52dvh)]"
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      className="px-3 sm:px-4 pt-2 pb-1.5 bg-[#F7F8FA] border-b border-[#E4E6EB] overflow-hidden"
                     >
-                      {/* Emoji Search & Close */}
-                      <div className="p-2.5 border-b border-[#E4E6EB] flex items-center gap-2 bg-[#F7F8FA]">
-                        <div className="relative flex-1">
-                          <Search className="w-3.5 h-3.5 text-[#65676B] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          <input
-                            type="search"
-                            value={emojiQuery}
-                            onChange={(e) => setEmojiQuery(e.target.value)}
-                            placeholder="Search iOS emojis..."
-                            className="w-full h-8 pl-8 pr-2.5 rounded-lg bg-white border border-[#E4E6EB] text-xs text-[#050505] placeholder:text-[#65676B] focus:outline-none focus:border-[#1877F2]"
-                          />
+                      <div className="flex items-center justify-between gap-2 pl-2.5 border-l-[3px] border-[#1877F2]">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[11px] font-bold text-[#1877F2] truncate">
+                            Replying to{' '}
+                            {replyTarget.senderUid === currentStudent.uid
+                              ? 'yourself'
+                              : activeFriend.fullName}
+                          </p>
+                          <p className="text-xs text-[#65676B] truncate">
+                            {replyTarget.text ? (
+                              <AppleEmojiText text={replyTarget.text} />
+                            ) : replyTarget.mediaAssetId ? (
+                              'Photo'
+                            ) : (
+                              'Message'
+                            )}
+                          </p>
                         </div>
                         <button
                           type="button"
-                          onClick={() => setEmojiOpen(false)}
-                          aria-label="Close emoji picker"
-                          className="w-8 h-8 rounded-lg hover:bg-[#E4E6EB] text-[#65676B] flex items-center justify-center shrink-0"
+                          onClick={() => setReplyTarget(null)}
+                          aria-label="Cancel reply"
+                          className="w-8 h-8 rounded-full hover:bg-[#E4E6EB] text-[#65676B] flex items-center justify-center shrink-0"
                         >
                           <X className="w-4 h-4" />
                         </button>
-                      </div>
-
-                      {/* Category Strip */}
-                      {!emojiQuery.trim() && (
-                        <div className="px-2 py-1.5 border-b border-[#E4E6EB] flex items-center gap-1 overflow-x-auto no-scrollbar bg-white shrink-0">
-                          {IOS_EMOJI_CATEGORIES.map((cat) => {
-                            const selected = cat.id === activeEmojiCategory.id;
-                            return (
-                              <button
-                                key={cat.id}
-                                type="button"
-                                onClick={() => setActiveEmojiCatId(cat.id)}
-                                title={cat.label}
-                                className={`h-8 px-2 rounded-lg text-base shrink-0 flex items-center justify-center transition-colors font-['Apple_Color_Emoji','Segoe_UI_Emoji','Noto_Color_Emoji',sans-serif] ${
-                                  selected
-                                    ? 'bg-[#E7F3FF] ring-1 ring-[#1877F2]/30'
-                                    : 'hover:bg-[#F0F2F5]'
-                                }`}
-                              >
-                                {cat.icon}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                      {/* Scrollable iOS Emoji Grid */}
-                      <div className="flex-1 overflow-y-auto p-2.5 space-y-2.5">
-                        {!emojiQuery.trim() && recentEmojis.length > 0 && (
-                          <div>
-                            <p className="text-[10px] font-bold uppercase tracking-wider text-[#65676B] px-1 mb-1">
-                              Frequently Used
-                            </p>
-                            <div className="grid grid-cols-8 gap-0.5">
-                              {recentEmojis.slice(0, 16).map((char) => (
-                                <button
-                                  key={`recent-${char}`}
-                                  type="button"
-                                  onClick={() => handleInsertEmoji(char)}
-                                  className="h-9 rounded-lg hover:bg-[#F0F2F5] active:scale-90 transition-transform text-xl flex items-center justify-center font-['Apple_Color_Emoji','Segoe_UI_Emoji','Noto_Color_Emoji',sans-serif]"
-                                >
-                                  {char}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-
-                        {emojiSearchResults ? (
-                          emojiSearchResults.length === 0 ? (
-                            <p className="py-8 text-center text-xs text-[#65676B]">
-                              No matching emojis found.
-                            </p>
-                          ) : (
-                            <div className="grid grid-cols-8 gap-0.5">
-                              {emojiSearchResults.map((item, idx) => (
-                                <button
-                                  key={`search-${item.char}-${idx}`}
-                                  type="button"
-                                  title={item.name}
-                                  onClick={() => handleInsertEmoji(item.char)}
-                                  className="h-9 rounded-lg hover:bg-[#F0F2F5] active:scale-90 transition-transform text-xl flex items-center justify-center font-['Apple_Color_Emoji','Segoe_UI_Emoji','Noto_Color_Emoji',sans-serif]"
-                                >
-                                  {item.char}
-                                </button>
-                              ))}
-                            </div>
-                          )
-                        ) : (
-                          <div>
-                            <p className="text-[10px] font-bold uppercase tracking-wider text-[#65676B] px-1 mb-1">
-                              {activeEmojiCategory.label}
-                            </p>
-                            <div className="grid grid-cols-8 gap-0.5">
-                              {activeEmojiCategory.items.map((item, idx) => (
-                                <button
-                                  key={`${activeEmojiCategory.id}-${item.char}-${idx}`}
-                                  type="button"
-                                  title={item.name}
-                                  onClick={() => handleInsertEmoji(item.char)}
-                                  className="h-9 rounded-lg hover:bg-[#F0F2F5] active:scale-90 transition-transform text-xl flex items-center justify-center font-['Apple_Color_Emoji','Segoe_UI_Emoji','Noto_Color_Emoji',sans-serif]"
-                                >
-                                  {item.char}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        )}
                       </div>
                     </motion.div>
                   )}
@@ -906,7 +1195,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
 
                 <form
                   onSubmit={handleFormSubmit}
-                  className="p-2 sm:p-3 flex items-center gap-1.5 sm:gap-2"
+                  className="p-2 sm:p-3 flex items-center gap-1 sm:gap-2"
                 >
                   <button
                     type="button"
@@ -938,13 +1227,24 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                     type="text"
                     value={draft}
                     maxLength={SCHEMA_LIMITS.chatMessageMax}
+                    onFocus={() => {
+                      if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                        setEmojiOpen(false);
+                      }
+                    }}
                     onChange={(e) => setDraft(e.target.value)}
                     placeholder={
-                      pendingPhoto
-                        ? 'Add a caption (optional)...'
-                        : `Message ${activeFriend.fullName.split(' ')[0]}...`
+                      replyTarget
+                        ? `Reply to ${
+                            replyTarget.senderUid === currentStudent.uid
+                              ? 'yourself'
+                              : activeFriend.fullName.split(' ')[0]
+                          }...`
+                        : pendingPhoto
+                          ? 'Add a caption (optional)...'
+                          : `Message ${activeFriend.fullName.split(' ')[0]}...`
                     }
-                    className="flex-1 min-w-0 h-11 px-4 rounded-full bg-[#F0F2F5] text-sm text-[#050505] placeholder:text-[#65676B] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#1877F2]/25 font-['Inter','Apple_Color_Emoji','Segoe_UI_Emoji','Noto_Color_Emoji',sans-serif]"
+                    className="flex-1 min-w-0 h-11 px-4 rounded-full bg-[#F0F2F5] text-sm text-[#050505] placeholder:text-[#65676B] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#1877F2]/25"
                   />
                   <motion.button
                     type="submit"
@@ -960,11 +1260,277 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                     )}
                   </motion.button>
                 </form>
+
+                {/* Authentic Apple iOS Emoji Keyboard — Docked natively on Mobile, Floating Popover on Desktop */}
+                <AnimatePresence>
+                  {emojiOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 10 }}
+                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                      className="md:absolute md:bottom-full md:left-3 md:mb-2 md:w-[392px] z-30 bg-[#F2F3F7] md:bg-white border-t md:border border-[#E4E6EB] md:rounded-2xl md:shadow-2xl overflow-hidden flex flex-col h-[min(320px,44dvh)] md:h-[360px]"
+                    >
+                      {/* Emoji Search & Close */}
+                      <div className="px-2.5 py-2 border-b border-[#E4E6EB] flex items-center gap-2 bg-[#F7F8FA] shrink-0">
+                        <div className="relative flex-1">
+                          <Search className="w-3.5 h-3.5 text-[#65676B] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            type="search"
+                            value={emojiQuery}
+                            onChange={(e) => setEmojiQuery(e.target.value)}
+                            placeholder="Search all iOS emojis..."
+                            className="w-full h-9 md:h-8 pl-8 pr-2.5 rounded-xl bg-white border border-[#E4E6EB] text-xs text-[#050505] placeholder:text-[#65676B] focus:outline-none focus:border-[#1877F2]"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setEmojiOpen(false)}
+                          aria-label="Close emoji picker"
+                          className="w-9 h-9 md:w-8 md:h-8 rounded-xl hover:bg-[#E4E6EB] text-[#65676B] flex items-center justify-center shrink-0"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      {/* Scrollable Authentic iOS Emoji Grid */}
+                      <div className="flex-1 overflow-y-auto px-2 py-2.5 space-y-3">
+                        {!emojiQuery.trim() && recentEmojis.length > 0 && (
+                          <div>
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-[#65676B] px-1.5 mb-1">
+                              Frequently Used
+                            </p>
+                            <div className="grid grid-cols-7 sm:grid-cols-8 gap-0.5">
+                              {recentEmojis.slice(0, 16).map((char) => (
+                                <button
+                                  key={`recent-${char}`}
+                                  type="button"
+                                  onClick={() => handleInsertEmoji(char)}
+                                  className="h-11 md:h-10 rounded-xl hover:bg-white active:scale-90 transition-transform flex items-center justify-center"
+                                  aria-label={char}
+                                >
+                                  <AppleEmoji emoji={char} sizeClassName="w-7 h-7" eager />
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {emojiSearchResults ? (
+                          emojiSearchResults.length === 0 ? (
+                            <p className="py-10 text-center text-xs text-[#65676B]">
+                              No matching emojis found.
+                            </p>
+                          ) : (
+                            <div className="grid grid-cols-7 sm:grid-cols-8 gap-0.5">
+                              {emojiSearchResults.map((item, idx) => (
+                                <button
+                                  key={`search-${item.char}-${idx}`}
+                                  type="button"
+                                  title={item.name}
+                                  onClick={() => handleInsertEmoji(item.char)}
+                                  className="h-11 md:h-10 rounded-xl hover:bg-white active:scale-90 transition-transform flex items-center justify-center"
+                                  aria-label={item.name || item.char}
+                                >
+                                  <AppleEmoji emoji={item.char} sizeClassName="w-7 h-7" />
+                                </button>
+                              ))}
+                            </div>
+                          )
+                        ) : (
+                          <div>
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-[#65676B] px-1.5 mb-1">
+                              {activeEmojiCategory.label}
+                            </p>
+                            <div className="grid grid-cols-7 sm:grid-cols-8 gap-0.5">
+                              {activeEmojiCategory.items.map((item, idx) => (
+                                <button
+                                  key={`${activeEmojiCategory.id}-${item.char}-${idx}`}
+                                  type="button"
+                                  title={item.name}
+                                  onClick={() => handleInsertEmoji(item.char)}
+                                  className="h-11 md:h-10 rounded-xl hover:bg-white active:scale-90 transition-transform flex items-center justify-center"
+                                  aria-label={item.name || item.char}
+                                >
+                                  <AppleEmoji emoji={item.char} sizeClassName="w-7 h-7" />
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Authentic iOS Bottom Category Bar */}
+                      {!emojiQuery.trim() && (
+                        <div className="px-1.5 py-1.5 border-t border-[#E4E6EB] flex items-center justify-between gap-0.5 overflow-x-auto no-scrollbar bg-white shrink-0">
+                          {IOS_EMOJI_CATEGORIES.map((cat) => {
+                            const selected = cat.id === activeEmojiCategory.id;
+                            return (
+                              <button
+                                key={cat.id}
+                                type="button"
+                                onClick={() => setActiveEmojiCatId(cat.id)}
+                                title={cat.label}
+                                aria-label={cat.label}
+                                className={`min-w-[38px] h-9 px-1.5 rounded-xl shrink-0 flex items-center justify-center transition-colors ${
+                                  selected
+                                    ? 'bg-[#E7F3FF] ring-1 ring-[#1877F2]/30'
+                                    : 'opacity-70 hover:opacity-100 hover:bg-[#F0F2F5]'
+                                }`}
+                              >
+                                <AppleEmoji emoji={cat.icon} sizeClassName="w-5 h-5" eager />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             </>
           )}
         </section>
       </div>
+
+      {/* Long-Press / Context Action Sheet for Reply, Delete for Me, Delete for Everyone */}
+      <AnimatePresence>
+        {actionMessage && activeFriend && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.14 }}
+            className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4"
+            onClick={() => !deletingAction && setActionMessage(null)}
+          >
+            <motion.div
+              initial={{ y: 28, opacity: 0, scale: 0.96 }}
+              animate={{ y: 0, opacity: 1, scale: 1 }}
+              exit={{ y: 20, opacity: 0, scale: 0.96 }}
+              transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full sm:max-w-sm bg-white rounded-t-3xl sm:rounded-2xl border border-[#E4E6EB] shadow-2xl overflow-hidden pb-safe"
+            >
+              <div className="w-10 h-1 rounded-full bg-slate-300 mx-auto mt-2.5 sm:hidden" />
+              <div className="px-4 py-3 border-b border-[#E4E6EB] flex items-center justify-between gap-2 bg-[#F7F8FA]">
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-bold text-[#050505] truncate">
+                    {actionMessage.senderUid === currentStudent.uid
+                      ? 'Your message'
+                      : activeFriend.fullName}
+                    {actionMessage.senderUid === currentStudent.uid && (
+                      <span className="ml-1.5 font-semibold text-[#1877F2]">
+                        ·{' '}
+                        {messageReceiptState.isSeenByPartner(actionMessage) ? 'Seen' : 'Sent'}
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-[11px] text-[#65676B] truncate mt-0.5">
+                    {actionMessage.deletedForEveryone ? (
+                      'Unsent message'
+                    ) : actionMessage.text ? (
+                      <AppleEmojiText text={actionMessage.text} />
+                    ) : actionMessage.mediaAssetId ? (
+                      'Photo'
+                    ) : (
+                      'Message'
+                    )}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={Boolean(deletingAction)}
+                  onClick={() => setActionMessage(null)}
+                  aria-label="Close message options"
+                  className="w-8 h-8 rounded-full hover:bg-[#E4E6EB] text-[#65676B] flex items-center justify-center shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-2.5 space-y-1">
+                {!actionMessage.deletedForEveryone && (
+                  <button
+                    type="button"
+                    disabled={Boolean(deletingAction)}
+                    onClick={() => {
+                      setReplyTarget(actionMessage);
+                      setActionMessage(null);
+                      requestAnimationFrame(() => draftInputRef.current?.focus());
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl hover:bg-[#E7F3FF] text-left flex items-center gap-3 text-sm font-semibold text-[#050505] hover:text-[#1877F2] transition-colors"
+                  >
+                    <CornerUpLeft className="w-4 h-4 text-[#1877F2] shrink-0" />
+                    <span>Reply</span>
+                  </button>
+                )}
+
+                {!actionMessage.deletedForEveryone && actionMessage.text && (
+                  <button
+                    type="button"
+                    disabled={Boolean(deletingAction)}
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(actionMessage.text);
+                        onToast('Message copied.');
+                      } catch {
+                        onToast('Unable to copy text.');
+                      }
+                      setActionMessage(null);
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl hover:bg-[#F0F2F5] text-left flex items-center gap-3 text-sm font-semibold text-[#050505] transition-colors"
+                  >
+                    <Copy className="w-4 h-4 text-[#65676B] shrink-0" />
+                    <span>Copy Text</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  disabled={Boolean(deletingAction)}
+                  onClick={() => void handleDeleteForMe(actionMessage)}
+                  className="w-full px-3.5 py-2.5 rounded-xl hover:bg-[#F0F2F5] text-left flex items-center gap-3 text-sm font-semibold text-[#050505] transition-colors disabled:opacity-50"
+                >
+                  {deletingAction === 'me' ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-[#65676B] shrink-0" />
+                  ) : (
+                    <Trash2 className="w-4 h-4 text-[#65676B] shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <span className="block">Delete for Me</span>
+                    <span className="block text-[11px] font-normal text-[#65676B]">
+                      Removes this message only from your chat
+                    </span>
+                  </div>
+                </button>
+
+                {actionMessage.senderUid === currentStudent.uid &&
+                  !actionMessage.deletedForEveryone && (
+                    <button
+                      type="button"
+                      disabled={Boolean(deletingAction)}
+                      onClick={() => void handleDeleteForEveryone(actionMessage)}
+                      className="w-full px-3.5 py-2.5 rounded-xl hover:bg-rose-50 text-left flex items-center gap-3 text-sm font-semibold text-[#E41E3F] transition-colors disabled:opacity-50"
+                    >
+                      {deletingAction === 'everyone' ? (
+                        <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                      ) : (
+                        <Ban className="w-4 h-4 shrink-0" />
+                      )}
+                      <div className="min-w-0">
+                        <span className="block">Delete for Everyone</span>
+                        <span className="block text-[11px] font-normal text-rose-500">
+                          Unsends this message for both of you
+                        </span>
+                      </div>
+                    </button>
+                  )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

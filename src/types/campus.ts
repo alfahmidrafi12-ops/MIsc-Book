@@ -1,4 +1,4 @@
-export type PostKind = 'photo' | 'reel' | 'icon' | 'text';
+export type PostKind = 'photo' | 'reel' | 'icon' | 'text' | 'story';
 export type VideoSourceType = 'upload' | 'youtube' | 'link' | 'none';
 export type ActiveTab = 'feed' | 'reels' | 'friends' | 'messages' | 'saved' | 'profile';
 export type ReactionType = 'like' | 'love' | 'haha' | 'wow' | 'clap';
@@ -154,6 +154,14 @@ export interface ChatThread {
   updatedAt: unknown;
 }
 
+export interface ChatReplyRef {
+  messageId: string;
+  senderUid: string;
+  senderName: string;
+  text: string;
+  hasPhoto?: boolean;
+}
+
 export interface ChatMessage {
   id: string;
   chatId: string;
@@ -162,6 +170,10 @@ export interface ChatMessage {
   recipientUid: string;
   text: string;
   mediaAssetId?: string;
+  replyTo?: ChatReplyRef;
+  seenAt?: unknown;
+  deletedForUids?: string[];
+  deletedForEveryone?: boolean;
   createdAt: unknown;
 }
 
@@ -181,6 +193,12 @@ export interface AdminUserRecord {
   email: string;
   grantedByUid: string;
   createdAt: unknown;
+}
+
+export interface StudentPresence {
+  uid: string;
+  online: boolean;
+  lastSeenAt: unknown;
 }
 
 export interface ServerVideoMeta {

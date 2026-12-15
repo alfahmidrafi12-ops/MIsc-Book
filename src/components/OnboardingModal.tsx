@@ -4,6 +4,7 @@ import { User } from 'firebase/auth';
 import { Loader2, LogOut } from 'lucide-react';
 import { CAMPUS_LOGO_PATH, SCHEMA_LIMITS, StudentProfile } from '../types/campus';
 import { createStudentOnboarding } from '../lib/campusService';
+import { getReadableErrorMessage } from '../lib/firebase';
 
 interface OnboardingModalProps {
   user: User;
@@ -40,7 +41,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       });
       onComplete(profile);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save your student profile.');
+      setError(getReadableErrorMessage(err, 'Could not save your student profile.'));
     } finally {
       setSubmitting(false);
     }

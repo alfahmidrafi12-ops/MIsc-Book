@@ -133,6 +133,48 @@ function verifyAdminSessionToken(token: string, expectedUid: string): boolean {
   }
 }
 
+interface CachedAuthUser {
+  uid: string;
+  email: string;
+  expiresAt: number;
+}
+
+const VERIFIED_TOKEN_CACHE = new Map<string, CachedAuthUser>();
+const TOKEN_CACHE_TTL_MS = 4 * 60 * 1000;
+const MAX_TOKEN_CACHE_SIZE = 500;
+const ACTIVE_UPLOADS = new Map<string, VideoMeta>();
+
+function hashTokenKey(idToken: string): string {
+  return crypto.createHash('sha256').update(idToken).digest('hex');
+}
+
+function getCachedVerifiedUser(tokenHash: string): CachedAuthUser | null {
+  const entry = VERIFIED_TOKEN_CACHE.get(tokenHash);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now()) {
+    VERIFIED_TOKEN_CACHE.delete(tokenHash);
+    return null;
+  }
+  return entry;
+}
+
+function setCachedVerifiedUser(tokenHash: string, uid: string, email: string): void {
+  if (VERIFIED_TOKEN_CACHE.size >= MAX_TOKEN_CACHE_SIZE) {
+    const now = Date.now();
+    for (const [k, v] of VERIFIED_TOKEN_CACHE.entries()) {
+      if (v.expiresAt <= now || VERIFIED_TOKEN_CACHE.size >= MAX_TOKEN_CACHE_SIZE) {
+        VERIFIED_TOKEN_CACHE.delete(k);
+      }
+      if (VERIFIED_TOKEN_CACHE.size < MAX_TOKEN_CACHE_SIZE - 50) break;
+    }
+  }
+  VERIFIED_TOKEN_CACHE.set(tokenHash, {
+    uid,
+    email,
+    expiresAt: Date.now() + TOKEN_CACHE_TTL_MS,
+  });
+}
+
 async function verifyFirebaseUser(
   req: AuthenticatedRequest,
   res: Response,
@@ -146,6 +188,15 @@ async function verifyFirebaseUser(
   const idToken = header.slice(7).trim();
   if (!idToken || !firebaseApiKey) {
     res.status(401).json({ error: 'Invalid authentication token.' });
+    return;
+  }
+
+  const tokenHash = hashTokenKey(idToken);
+  const cached = getCachedVerifiedUser(tokenHash);
+  if (cached) {
+    req.uid = cached.uid;
+    req.email = cached.email;
+    next();
     return;
   }
 
@@ -173,8 +224,10 @@ async function verifyFirebaseUser(
       return;
     }
 
+    const verifiedEmail = user.email || '';
+    setCachedVerifiedUser(tokenHash, user.localId, verifiedEmail);
     req.uid = user.localId;
-    req.email = user.email || '';
+    req.email = verifiedEmail;
     next();
   } catch {
     res.status(500).json({ error: 'Unable to verify authentication right now.' });
@@ -345,11 +398,69 @@ async function startServer(): Promise<void> {
     }
   );
 
+  // Fast single-request upload for videos up to 14 MB
+  app.post(
+    '/api/videos/fast-upload',
+    verifyFirebaseUser,
+    express.raw({ type: () => true, limit: '14mb' }),
+    async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+      try {
+        const mimeType = String(req.headers['x-video-mime'] || '')
+          .toLowerCase()
+          .split(';')[0]
+          .trim();
+        if (!ALLOWED_VIDEO_MIMES.has(mimeType)) {
+          res.status(400).json({
+            error: 'Unsupported video format. Please upload MP4, WebM, MOV, MKV, or OGG.',
+          });
+          return;
+        }
+
+        const videoBuffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
+        if (videoBuffer.length === 0) {
+          res.status(400).json({ error: 'Empty video file.' });
+          return;
+        }
+
+        const videoId = `vid_${Date.now().toString(36)}_${crypto.randomBytes(6).toString('hex')}`;
+        const metaPath = safeResolveIn(META_DIR, `${videoId}.json`);
+        const binPath = safeResolveIn(VIDEOS_DIR, `${videoId}.bin`);
+        if (!metaPath || !binPath) {
+          res.status(400).json({ error: 'Invalid video identifier.' });
+          return;
+        }
+
+        const meta: VideoMeta = {
+          id: videoId,
+          ownerUid: req.uid!,
+          mimeType,
+          size: videoBuffer.length,
+          status: 'ready',
+          createdAt: new Date().toISOString(),
+        };
+
+        await Promise.all([
+          fs.promises.writeFile(binPath, videoBuffer),
+          fs.promises.writeFile(metaPath, JSON.stringify(meta), 'utf8'),
+        ]);
+
+        res.json({
+          videoId,
+          streamUrl: `/api/videos/${videoId}`,
+          size: meta.size,
+        });
+      } catch (err) {
+        console.error('Fast video upload error:', err);
+        res.status(500).json({ error: 'Could not upload video.' });
+      }
+    }
+  );
+
   // Initialize a new unlimited-size chunked video upload
   app.post(
     '/api/videos/init',
-    express.json({ limit: '16kb' }),
     verifyFirebaseUser,
+    express.json({ limit: '16kb' }),
     async (req: AuthenticatedRequest, res: Response): Promise<void> => {
       try {
         const mimeType =
@@ -381,8 +492,11 @@ async function startServer(): Promise<void> {
           createdAt: new Date().toISOString(),
         };
 
-        await fs.promises.writeFile(metaPath, JSON.stringify(meta), 'utf8');
-        await fs.promises.writeFile(binPath, Buffer.alloc(0));
+        ACTIVE_UPLOADS.set(videoId, meta);
+        await Promise.all([
+          fs.promises.writeFile(metaPath, JSON.stringify(meta), 'utf8'),
+          fs.promises.writeFile(binPath, Buffer.alloc(0)),
+        ]);
 
         res.json({ videoId });
       } catch (err) {
@@ -395,8 +509,8 @@ async function startServer(): Promise<void> {
   // Append a binary chunk
   app.put(
     '/api/videos/chunk/:videoId',
-    express.raw({ type: 'application/octet-stream', limit: '10mb' }),
     verifyFirebaseUser,
+    express.raw({ type: () => true, limit: '12mb' }),
     async (req: AuthenticatedRequest, res: Response): Promise<void> => {
       try {
         const videoId = String(req.params.videoId || '');
@@ -407,12 +521,21 @@ async function startServer(): Promise<void> {
 
         const metaPath = safeResolveIn(META_DIR, `${videoId}.json`);
         const binPath = safeResolveIn(VIDEOS_DIR, `${videoId}.bin`);
-        if (!metaPath || !binPath || !fs.existsSync(metaPath)) {
-          res.status(404).json({ error: 'Upload session not found.' });
+        if (!metaPath || !binPath) {
+          res.status(400).json({ error: 'Invalid video path.' });
           return;
         }
 
-        const meta = JSON.parse(await fs.promises.readFile(metaPath, 'utf8')) as VideoMeta;
+        let meta = ACTIVE_UPLOADS.get(videoId);
+        if (!meta) {
+          if (!fs.existsSync(metaPath)) {
+            res.status(404).json({ error: 'Upload session not found.' });
+            return;
+          }
+          meta = JSON.parse(await fs.promises.readFile(metaPath, 'utf8')) as VideoMeta;
+          ACTIVE_UPLOADS.set(videoId, meta);
+        }
+
         if (meta.ownerUid !== req.uid) {
           res.status(403).json({ error: 'You do not own this upload.' });
           return;
@@ -430,7 +553,6 @@ async function startServer(): Promise<void> {
 
         await fs.promises.appendFile(binPath, chunkBuffer);
         meta.size += chunkBuffer.length;
-        await fs.promises.writeFile(metaPath, JSON.stringify(meta), 'utf8');
 
         res.json({ receivedBytes: meta.size });
       } catch (err) {
@@ -443,8 +565,8 @@ async function startServer(): Promise<void> {
   // Finalize upload and return streaming URL
   app.post(
     '/api/videos/complete/:videoId',
-    express.json({ limit: '4kb' }),
     verifyFirebaseUser,
+    express.json({ limit: '4kb' }),
     async (req: AuthenticatedRequest, res: Response): Promise<void> => {
       try {
         const videoId = String(req.params.videoId || '');
@@ -454,18 +576,24 @@ async function startServer(): Promise<void> {
         }
 
         const metaPath = safeResolveIn(META_DIR, `${videoId}.json`);
-        if (!metaPath || !fs.existsSync(metaPath)) {
+        const binPath = safeResolveIn(VIDEOS_DIR, `${videoId}.bin`);
+        if (!metaPath || !binPath || !fs.existsSync(metaPath)) {
           res.status(404).json({ error: 'Upload session not found.' });
           return;
         }
 
-        const meta = JSON.parse(await fs.promises.readFile(metaPath, 'utf8')) as VideoMeta;
+        const cachedMeta = ACTIVE_UPLOADS.get(videoId);
+        const meta =
+          cachedMeta || (JSON.parse(await fs.promises.readFile(metaPath, 'utf8')) as VideoMeta);
         if (meta.ownerUid !== req.uid) {
           res.status(403).json({ error: 'Forbidden.' });
           return;
         }
 
+        const stat = await fs.promises.stat(binPath);
+        meta.size = stat.size;
         meta.status = 'ready';
+        ACTIVE_UPLOADS.delete(videoId);
         await fs.promises.writeFile(metaPath, JSON.stringify(meta), 'utf8');
 
         res.json({

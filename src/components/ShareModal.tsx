@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Check, Copy, Loader2, Repeat2, X } from 'lucide-react';
 import { CampusPost, StudentProfile } from '../types/campus';
 import { createCampusPost, recordPostShare } from '../lib/campusService';
+import { getReadableErrorMessage } from '../lib/firebase';
 
 interface ShareModalProps {
   post: CampusPost | null;
@@ -35,7 +36,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
       onShareSuccess('Post link copied.');
       setTimeout(() => setCopied(false), 2000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to copy post link.');
+      setError(getReadableErrorMessage(err, 'Unable to copy post link.'));
     }
   };
 
@@ -57,7 +58,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
       onShareSuccess('Shared to your feed.');
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to share right now.');
+      setError(getReadableErrorMessage(err, 'Unable to share right now.'));
     } finally {
       setReposting(false);
     }

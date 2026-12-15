@@ -1,4 +1,5 @@
 import {
+  arrayUnion,
   collection,
   doc,
   getDoc,
@@ -20,6 +21,7 @@ import {
   CampusAnnouncement,
   CampusPost,
   ChatMessage,
+  ChatReplyRef,
   ChatThread,
   Friendship,
   PostComment,
@@ -27,10 +29,11 @@ import {
   ReactionType,
   SCHEMA_LIMITS,
   StudentNotification,
+  StudentPresence,
   StudentProfile,
   VideoSourceType,
 } from '../types/campus';
-import { deleteServerVideo, generateSafeId } from './mediaPipeline';
+import { deleteServerVideo, generateSafeId, setCachedMedia } from './mediaPipeline';
 
 export async function signInWithGoogle(): Promise<User> {
   const result = await signInWithPopup(auth, googleProvider);
@@ -251,6 +254,9 @@ export async function updateStudentProfile(
   if (!SCHEMA_LIMITS.schoolIdPattern.test(schoolId) || schoolId.length < SCHEMA_LIMITS.schoolIdMin) {
     throw new Error('School ID can only use letters, numbers, hyphens, underscores, or #.');
   }
+  if (gradeClass.length < SCHEMA_LIMITS.gradeClassMin) {
+    throw new Error('Please enter your Class or Grade.');
+  }
 
   let nextUsername = current.username || '';
   if (updates.username !== undefined) {
@@ -274,6 +280,9 @@ export async function updateStudentProfile(
     }
   }
 
+  const safeAvatarUrl = (updates.avatarUrl || current.avatarUrl || CAMPUS_LOGO_PATH).slice(0, 500);
+  const safeCoverUrl = (updates.coverUrl ?? current.coverUrl ?? '').slice(0, 500);
+
   const path = `students/${current.uid}`;
   try {
     const batch = writeBatch(db);
@@ -284,25 +293,24 @@ export async function updateStudentProfile(
       gradeClass,
       section,
       bio,
-      avatarUrl: updates.avatarUrl.slice(0, 500),
-      coverUrl: (updates.coverUrl ?? current.coverUrl ?? '').slice(0, 500),
+      avatarUrl: safeAvatarUrl,
+      coverUrl: safeCoverUrl,
       updatedAt: serverTimestamp(),
     });
     await batch.commit();
 
-    const fresh = await fetchStudentProfile(current.uid);
-    return (
-      fresh || {
-        ...current,
-        ...updates,
-        fullName,
-        username: nextUsername,
-        schoolId,
-        gradeClass,
-        section,
-        bio,
-      }
-    );
+    return {
+      ...current,
+      fullName,
+      username: nextUsername,
+      schoolId,
+      gradeClass,
+      section,
+      bio,
+      avatarUrl: safeAvatarUrl,
+      coverUrl: safeCoverUrl,
+      updatedAt: new Date().toISOString(),
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -313,7 +321,7 @@ export function subscribeCampusPosts(
   onError?: (err: Error) => void
 ): () => void {
   const path = 'posts';
-  const q = query(collection(db, 'posts'), where('visibility', '==', 'campus'), limit(80));
+  const q = query(collection(db, 'posts'), where('visibility', '==', 'campus'), limit(60));
   return onSnapshot(
     q,
     (snap) => {
@@ -362,7 +370,7 @@ export function subscribeStudentsDirectory(
   onError?: (err: Error) => void
 ): () => void {
   const path = 'students';
-  const q = query(collection(db, 'students'), where('visibility', '==', 'campus'), limit(100));
+  const q = query(collection(db, 'students'), where('visibility', '==', 'campus'), limit(75));
   return onSnapshot(
     q,
     (snap) => {
@@ -389,6 +397,11 @@ export async function createCampusPost(
     caption: string;
     feeling?: string;
     mediaAssetId?: string;
+    inlineImageAsset?: {
+      kind: 'photo' | 'icon';
+      dataUrl: string;
+      mimeType: string;
+    };
     externalVideoUrl?: string;
     videoSourceType?: VideoSourceType;
   }
@@ -398,24 +411,56 @@ export async function createCampusPost(
   const feeling = (payload.feeling || '').trim().slice(0, SCHEMA_LIMITS.feelingMax);
   const path = `posts/${postId}`;
 
+  const safeAuthorName =
+    (student.fullName || '').trim().length >= SCHEMA_LIMITS.fullNameMin
+      ? student.fullName.trim().slice(0, SCHEMA_LIMITS.fullNameMax)
+      : 'Student';
+  const safeSchoolId =
+    (student.schoolId || '').trim().length >= SCHEMA_LIMITS.schoolIdMin
+      ? student.schoolId.trim().slice(0, SCHEMA_LIMITS.schoolIdMax)
+      : 'MISC-ID';
+  const safeGrade = (
+    `${student.gradeClass || ''}${student.section ? ` · ${student.section}` : ''}`.trim() ||
+    'Student'
+  ).slice(0, SCHEMA_LIMITS.gradeClassMax);
+  const safeAvatarUrl = (student.avatarUrl || CAMPUS_LOGO_PATH).slice(0, 500);
+
+  let resolvedAssetId = (payload.mediaAssetId || '').slice(0, 128);
+  if (payload.inlineImageAsset) {
+    resolvedAssetId = generateSafeId(payload.inlineImageAsset.kind);
+    // Warm memory + IndexedDB cache before snapshot updates so rendered post loads in 0ms
+    setCachedMedia(resolvedAssetId, payload.inlineImageAsset.dataUrl);
+  }
+
   try {
     const batch = writeBatch(db);
+
+    if (payload.inlineImageAsset && resolvedAssetId) {
+      batch.set(doc(db, 'mediaAssets', resolvedAssetId), {
+        id: resolvedAssetId,
+        ownerUid: student.uid,
+        mimeType: payload.inlineImageAsset.mimeType,
+        kind: payload.inlineImageAsset.kind,
+        isChunked: false,
+        chunkCount: 0,
+        inlineDataUrl: payload.inlineImageAsset.dataUrl,
+        createdAt: serverTimestamp(),
+      });
+    }
+
     batch.set(doc(db, 'posts', postId), {
       id: postId,
       authorUid: student.uid,
-      authorName: student.fullName.slice(0, SCHEMA_LIMITS.fullNameMax),
+      authorName: safeAuthorName,
       authorUsername: (student.username || '').slice(0, SCHEMA_LIMITS.usernameMax),
-      authorSchoolId: student.schoolId.slice(0, SCHEMA_LIMITS.schoolIdMax),
-      authorGrade: `${student.gradeClass}${student.section ? ` · ${student.section}` : ''}`.slice(
-        0,
-        SCHEMA_LIMITS.gradeClassMax
-      ),
-      authorAvatarUrl: student.avatarUrl.slice(0, 500),
+      authorSchoolId: safeSchoolId,
+      authorGrade: safeGrade,
+      authorAvatarUrl: safeAvatarUrl,
       authorBadgeUrl: '',
       kind: payload.kind,
       caption,
       feeling,
-      mediaAssetId: (payload.mediaAssetId || '').slice(0, 128),
+      mediaAssetId: resolvedAssetId,
       externalVideoUrl: (payload.externalVideoUrl || '').slice(0, SCHEMA_LIMITS.externalUrlMax),
       videoSourceType: payload.videoSourceType || 'none',
       attachedIconUrl: '',
@@ -430,12 +475,24 @@ export async function createCampusPost(
       updatedAt: serverTimestamp(),
     });
 
-    batch.update(doc(db, 'students', student.uid), {
-      postsCount: increment(1),
-      updatedAt: serverTimestamp(),
-    });
-
     await batch.commit();
+
+    // Update profile postsCount asynchronously so profile counter quirks never block posting
+    if (payload.kind !== 'story') {
+      void (async () => {
+        try {
+          const countBatch = writeBatch(db);
+          countBatch.update(doc(db, 'students', student.uid), {
+            postsCount: increment(1),
+            updatedAt: serverTimestamp(),
+          });
+          await countBatch.commit();
+        } catch {
+          // Non-blocking counter sync
+        }
+      })();
+    }
+
     return postId;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
@@ -464,28 +521,33 @@ export async function deleteCampusPost(
 ): Promise<void> {
   const path = `posts/${postId}`;
   try {
-    let livePostsCount = currentPostsCount;
-    try {
-      const authorSnap = await getDoc(doc(db, 'students', authorUid));
-      livePostsCount = authorSnap.exists()
-        ? Number((authorSnap.data() as { postsCount?: number }).postsCount || 0)
-        : 0;
-    } catch {
-      livePostsCount = currentPostsCount;
-    }
-
     const batch = writeBatch(db);
     batch.delete(doc(db, 'posts', postId));
-    if (livePostsCount > 0) {
-      batch.update(doc(db, 'students', authorUid), {
-        postsCount: increment(-1),
-        updatedAt: serverTimestamp(),
-      });
-    }
     await batch.commit();
+
     if (externalVideoUrl) {
       void deleteServerVideo(externalVideoUrl);
     }
+
+    void (async () => {
+      try {
+        let livePostsCount = currentPostsCount;
+        const authorSnap = await getDoc(doc(db, 'students', authorUid));
+        livePostsCount = authorSnap.exists()
+          ? Number((authorSnap.data() as { postsCount?: number }).postsCount || 0)
+          : 0;
+        if (livePostsCount > 0) {
+          const countBatch = writeBatch(db);
+          countBatch.update(doc(db, 'students', authorUid), {
+            postsCount: increment(-1),
+            updatedAt: serverTimestamp(),
+          });
+          await countBatch.commit();
+        }
+      } catch {
+        // Non-blocking counter sync
+      }
+    })();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -711,15 +773,25 @@ export async function recordPostShare(
 
 export function subscribeSavedPostIds(
   uid: string,
-  onData: (savedIds: Set<string>) => void
+  onData: (savedIds: Set<string>) => void,
+  onError?: (err: Error) => void
 ): () => void {
-  const q = query(collection(db, 'students', uid, 'saved'), where('uid', '==', uid), limit(60));
+  const path = `students/${uid}/saved`;
+  const q = query(collection(db, 'students', uid, 'saved'), where('uid', '==', uid), limit(200));
   return onSnapshot(
     q,
     (snap) => {
       onData(new Set(snap.docs.map((d) => d.id)));
     },
-    () => {}
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        if (onError && wrapped instanceof Error) {
+          onError(wrapped);
+        }
+      }
+    }
   );
 }
 
@@ -758,7 +830,7 @@ export function subscribeFriendships(
   const q = query(
     collection(db, 'friendships'),
     where('users', 'array-contains', uid),
-    limit(100)
+    limit(60)
   );
   return onSnapshot(
     q,
@@ -844,7 +916,7 @@ export function subscribeNotifications(
   const q = query(
     collection(db, 'notifications', uid, 'items'),
     where('recipientUid', '==', uid),
-    limit(30)
+    limit(20)
   );
   return onSnapshot(
     q,
@@ -1072,7 +1144,7 @@ export function subscribeChatThreads(
   const q = query(
     collection(db, 'chats'),
     where('users', 'array-contains', uid),
-    limit(60)
+    limit(40)
   );
   return onSnapshot(
     q,
@@ -1097,7 +1169,7 @@ export function subscribeChatMessages(
   const q = query(
     collection(db, 'chats', pairId, 'messages'),
     where('users', 'array-contains', currentUid),
-    limit(120)
+    limit(60)
   );
   return onSnapshot(
     q,
@@ -1122,13 +1194,25 @@ export async function sendDirectMessage(
   me: StudentProfile,
   recipientUid: string,
   text: string,
-  mediaAssetId?: string
+  mediaAssetId?: string,
+  replyTo?: ChatReplyRef | null,
+  knownThread?: ChatThread
 ): Promise<string> {
   const cleanText = text.trim().slice(0, SCHEMA_LIMITS.chatMessageMax);
   const cleanMediaId = (mediaAssetId || '').trim().slice(0, 128);
   if (cleanText.length < SCHEMA_LIMITS.chatMessageMin && !cleanMediaId) {
     throw new Error('Please write a message or attach a photo first.');
   }
+  const cleanReply: ChatReplyRef | undefined =
+    replyTo && replyTo.messageId && replyTo.senderUid && replyTo.senderName
+      ? {
+          messageId: replyTo.messageId.slice(0, 128),
+          senderUid: replyTo.senderUid.slice(0, 128),
+          senderName: replyTo.senderName.trim().slice(0, 80) || 'Classmate',
+          text: (replyTo.text || '').trim().slice(0, 300),
+          ...(replyTo.hasPhoto ? { hasPhoto: true } : {}),
+        }
+      : undefined;
   const threadPreview = cleanText || '📷 Sent a photo';
   const pairId = getFriendshipPairId(me.uid, recipientUid);
   const users: [string, string] = me.uid < recipientUid ? [me.uid, recipientUid] : [recipientUid, me.uid];
@@ -1137,7 +1221,11 @@ export async function sendDirectMessage(
 
   try {
     const threadRef = doc(db, 'chats', pairId);
-    const existingSnap = await getDoc(threadRef);
+    let existingData: ChatThread | null = knownThread || null;
+    if (!existingData) {
+      const existingSnap = await getDoc(threadRef);
+      existingData = existingSnap.exists() ? (existingSnap.data() as ChatThread) : null;
+    }
     const batch = writeBatch(db);
 
     batch.set(doc(db, 'chats', pairId, 'messages', messageId), {
@@ -1148,10 +1236,11 @@ export async function sendDirectMessage(
       recipientUid,
       text: cleanText,
       ...(cleanMediaId ? { mediaAssetId: cleanMediaId } : {}),
+      ...(cleanReply ? { replyTo: cleanReply } : {}),
       createdAt: serverTimestamp(),
     });
 
-    if (!existingSnap.exists()) {
+    if (!existingData) {
       batch.set(threadRef, {
         id: pairId,
         users,
@@ -1165,7 +1254,6 @@ export async function sendDirectMessage(
         updatedAt: serverTimestamp(),
       });
     } else {
-      const existingData = existingSnap.data() as ChatThread;
       const nextUnread =
         existingData.unreadByUid === recipientUid
           ? Math.min(9999, (existingData.unreadCount || 0) + 1)
@@ -1197,19 +1285,108 @@ export async function sendDirectMessage(
   }
 }
 
-export async function markChatThreadRead(uid: string, thread: ChatThread): Promise<void> {
-  if (thread.unreadByUid !== uid || (thread.unreadCount || 0) <= 0) return;
+export async function markChatThreadRead(
+  uid: string,
+  thread: ChatThread | undefined,
+  unreadPartnerMessages: ChatMessage[] = []
+): Promise<void> {
+  const needsThreadClear =
+    Boolean(thread) && thread!.unreadByUid === uid && (thread!.unreadCount || 0) > 0;
+  const toMarkSeen = unreadPartnerMessages
+    .filter((m) => m.recipientUid === uid && !m.seenAt)
+    .slice(-30);
+  if (!needsThreadClear && toMarkSeen.length === 0) return;
   try {
     const batch = writeBatch(db);
-    batch.update(doc(db, 'chats', thread.id), {
-      unreadByUid: '',
-      unreadCount: 0,
-      updatedAt: serverTimestamp(),
-    });
+    if (needsThreadClear && thread) {
+      batch.update(doc(db, 'chats', thread.id), {
+        unreadByUid: '',
+        unreadCount: 0,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    const pairId = thread?.id || toMarkSeen[0]?.chatId;
+    if (pairId) {
+      for (const msg of toMarkSeen) {
+        batch.update(doc(db, 'chats', pairId, 'messages', msg.id), {
+          seenAt: serverTimestamp(),
+        });
+      }
+    }
     await batch.commit();
   } catch {
     // Non-blocking read receipt
   }
+}
+
+export async function deleteMessageForMe(
+  chatId: string,
+  messageId: string,
+  uid: string
+): Promise<void> {
+  const path = `chats/${chatId}/messages/${messageId}`;
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'chats', chatId, 'messages', messageId), {
+      deletedForUids: arrayUnion(uid),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteMessageForEveryone(
+  chatId: string,
+  messageId: string,
+  thread?: ChatThread
+): Promise<void> {
+  const path = `chats/${chatId}/messages/${messageId}`;
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'chats', chatId, 'messages', messageId), {
+      deletedForEveryone: true,
+      text: '',
+      mediaAssetId: '',
+    });
+    if (thread && thread.lastMessageId === messageId) {
+      batch.update(doc(db, 'chats', chatId), {
+        lastMessageText: 'Message unsent',
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateMyPresence(uid: string, online: boolean): Promise<void> {
+  if (!uid) return;
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'presence', uid), {
+      uid,
+      online,
+      lastSeenAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch {
+    // Non-blocking presence update
+  }
+}
+
+export function subscribeOnlinePresence(
+  onData: (records: StudentPresence[]) => void
+): () => void {
+  const q = query(collection(db, 'presence'), where('online', '==', true), limit(60));
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(snap.docs.map((d) => d.data() as StudentPresence));
+    },
+    () => {}
+  );
 }
 
 

@@ -14,6 +14,7 @@ import { Friendship, StudentProfile } from '../types/campus';
 import { getFriendshipPairId, matchesStudentSearch } from '../lib/campusService';
 import { AssetImage } from './AssetImage';
 import { VerifiedBadge } from './VerifiedBadge';
+import { AppleEmojiText } from './AppleEmoji';
 
 type FriendsFilterTab = 'all' | 'requests' | 'friends';
 
@@ -21,6 +22,7 @@ interface StudentDirectoryViewProps {
   currentUid: string;
   students: StudentProfile[];
   friendships: Friendship[];
+  onlineUids?: Set<string>;
   loading: boolean;
   onSelectStudent: (student: StudentProfile) => void;
   onMessageStudent: (student: StudentProfile) => void;
@@ -33,6 +35,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
   currentUid,
   students,
   friendships,
+  onlineUids,
   loading,
   onSelectStudent,
   onMessageStudent,
@@ -107,9 +110,9 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
   const showAllClassmatesSection = subTab === 'all';
 
   return (
-    <div className="space-y-4 sm:space-y-5">
+    <div className="space-y-3 sm:space-y-5">
       {/* Facebook Friends Header & Non-Clipping Sub-Tabs */}
-      <div className="fb-card p-4 sm:p-6 space-y-4">
+      <div className="fb-feed-card p-3.5 sm:p-6 space-y-3.5 sm:space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
           <div>
             <h1 className="font-display text-2xl font-bold text-[#050505]">Friends</h1>
@@ -178,7 +181,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
 
       {/* Incoming Friend Requests */}
       {showRequestsSection && (
-        <section className="space-y-3">
+        <section className="space-y-2.5 sm:space-y-3 px-2.5 sm:px-0">
           <h2 className="font-display text-base font-bold text-[#050505] px-1">
             Friend Requests ({incomingRequests.length})
           </h2>
@@ -263,7 +266,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
 
       {/* Your Friends */}
       {showFriendsSection && (
-        <section className="space-y-3">
+        <section className="space-y-2.5 sm:space-y-3 px-2.5 sm:px-0">
           <h2 className="font-display text-base font-bold text-[#050505] px-1">
             Your Friends ({acceptedFriends.length})
           </h2>
@@ -304,7 +307,12 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                           alt={friend.fullName}
                           className="w-12 h-12 rounded-full object-cover border border-[#E4E6EB] group-hover:scale-105 transition-transform"
                         />
-                        <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#31A24C] border-2 border-white" />
+                        {onlineUids?.has(friend.uid) && (
+                          <span
+                            title="Online now"
+                            className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#31A24C] border-2 border-white"
+                          />
+                        )}
                       </div>
                       <div className="min-w-0">
                         <p className="font-display text-sm font-bold text-[#050505] flex items-center gap-1 group-hover:text-[#1877F2] transition-colors min-w-0">
@@ -347,7 +355,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
 
       {/* All Classmates — Clean Non-Overlapping Facebook Cards */}
       {showAllClassmatesSection && (
-        <section className="space-y-3">
+        <section className="space-y-2.5 sm:space-y-3 px-2.5 sm:px-0">
           <h2 className="font-display text-base font-bold text-[#050505] px-1">
             {query.trim() ? 'Search Results' : 'People You May Know'}
           </h2>
@@ -437,7 +445,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
 
                         {s.bio && (
                           <p className="text-xs text-[#65676B] line-clamp-2 leading-relaxed mt-2">
-                            {s.bio}
+                            <AppleEmojiText text={s.bio} />
                           </p>
                         )}
                       </div>

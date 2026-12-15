@@ -130,7 +130,7 @@ service cloud.firestore {
       && data.authorGrade is string && data.authorGrade.size() >= 1 && data.authorGrade.size() <= 40
       && data.authorAvatarUrl is string && data.authorAvatarUrl.size() <= 500
       && data.authorBadgeUrl is string && data.authorBadgeUrl.size() <= 500
-      && data.kind in ['photo', 'reel', 'icon', 'text']
+      && data.kind in ['photo', 'reel', 'icon', 'text', 'story']
       && data.caption is string && data.caption.size() <= 1000
       && (!('feeling' in data) || (data.feeling is string && data.feeling.size() <= 60))
       && data.mediaAssetId is string && data.mediaAssetId.size() <= 128
@@ -256,11 +256,23 @@ service cloud.firestore {
       && data.updatedAt is timestamp;
     }
 
+    function isValidChatReplyRef(reply) {
+      return reply is map
+      && reply.keys().hasAll(['messageId', 'senderUid', 'senderName', 'text'])
+      && reply.keys().hasOnly(['messageId', 'senderUid', 'senderName', 'text', 'hasPhoto'])
+      && isValidId(reply.messageId)
+      && isValidId(reply.senderUid)
+      && reply.senderName is string && reply.senderName.size() >= 1 && reply.senderName.size() <= 80
+      && reply.text is string && reply.text.size() <= 300
+      && (!('hasPhoto' in reply) || reply.hasPhoto is bool);
+    }
+
     function isValidChatMessage(data, pairId, messageId) {
       return data.keys().hasAll([
         'id', 'chatId', 'users', 'senderUid', 'recipientUid', 'text', 'createdAt'
       ]) && data.keys().hasOnly([
-        'id', 'chatId', 'users', 'senderUid', 'recipientUid', 'text', 'mediaAssetId', 'createdAt'
+        'id', 'chatId', 'users', 'senderUid', 'recipientUid', 'text',
+        'mediaAssetId', 'replyTo', 'seenAt', 'deletedForUids', 'deletedForEveryone', 'createdAt'
       ])
       && data.id == messageId
       && isValidId(data.id)
@@ -275,8 +287,21 @@ service cloud.firestore {
       && data.recipientUid in data.users
       && data.senderUid != data.recipientUid
       && (!('mediaAssetId' in data) || (data.mediaAssetId is string && data.mediaAssetId.size() <= 128 && (data.mediaAssetId == '' || isValidId(data.mediaAssetId))))
+      && (!('replyTo' in data) || isValidChatReplyRef(data.replyTo))
+      && (!('seenAt' in data) || data.seenAt is timestamp)
+      && (!('deletedForEveryone' in data) || data.deletedForEveryone is bool)
+      && (!('deletedForUids' in data) || (
+        data.deletedForUids is list
+        && data.deletedForUids.size() <= 2
+        && (data.deletedForUids.size() < 1 || data.deletedForUids[0] in data.users)
+        && (data.deletedForUids.size() < 2 || data.deletedForUids[1] in data.users)
+      ))
       && data.text is string && data.text.size() <= 1000
-      && (data.text.size() >= 1 || ('mediaAssetId' in data && data.mediaAssetId is string && data.mediaAssetId.size() >= 1))
+      && (
+        data.text.size() >= 1
+        || ('mediaAssetId' in data && data.mediaAssetId is string && data.mediaAssetId.size() >= 1)
+        || ('deletedForEveryone' in data && data.deletedForEveryone == true)
+      )
       && data.createdAt is timestamp;
     }
 
@@ -306,6 +331,15 @@ service cloud.firestore {
       && string(data.index) == chunkIndex
       && isValidId(data.ownerUid)
       && data.data is string && data.data.size() >= 1 && data.data.size() <= 550000;
+    }
+
+    function isValidStudentPresence(data, uid) {
+      return data.keys().hasAll(['uid', 'online', 'lastSeenAt'])
+      && data.keys().hasOnly(['uid', 'online', 'lastSeenAt'])
+      && data.uid == uid
+      && isValidId(data.uid)
+      && data.online is bool
+      && data.lastSeenAt is timestamp;
     }
 
     // ------------------------------------------------------------------
@@ -389,7 +423,13 @@ service cloud.firestore {
           && isValidId(postId)
           && isValidSavedPost(incoming(), uid, postId)
           && incoming().createdAt == request.time;
-        allow update: if false;
+        allow update: if isOwner(uid)
+          && isValidId(postId)
+          && isValidSavedPost(incoming(), uid, postId)
+          && incoming().uid == existing().uid
+          && incoming().postId == existing().postId
+          && incoming().createdAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['createdAt']);
         allow delete: if isOwner(uid) && isValidId(postId);
       }
     }
@@ -598,6 +638,17 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'unreadByUid', 'unreadCount', 'updatedAt'
             ]))
+          ||
+          ((existing().lastMessageSenderUid == request.auth.uid || isAdmin())
+            && incoming().lastMessageText == 'Message unsent'
+            && incoming().lastMessageId == existing().lastMessageId
+            && incoming().lastMessageSenderUid == existing().lastMessageSenderUid
+            && incoming().lastMessageAt == existing().lastMessageAt
+            && incoming().unreadByUid == existing().unreadByUid
+            && incoming().unreadCount == existing().unreadCount
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastMessageText', 'updatedAt'
+            ]))
         );
 
       allow delete: if false;
@@ -613,12 +664,44 @@ service cloud.firestore {
           && isValidId(messageId)
           && isValidChatMessage(incoming(), pairId, messageId)
           && incoming().senderUid == request.auth.uid
+          && !('seenAt' in incoming())
+          && (!('deletedForEveryone' in incoming()) || incoming().deletedForEveryone == false)
+          && (!('deletedForUids' in incoming()) || incoming().deletedForUids.size() == 0)
           && incoming().createdAt == request.time
           && get(/databases/$(database)/documents/friendships/$(pairId)).data.status == 'accepted'
           && incoming().users[0] in get(/databases/$(database)/documents/friendships/$(pairId)).data.users
           && incoming().users[1] in get(/databases/$(database)/documents/friendships/$(pairId)).data.users
           && existsAfter(/databases/$(database)/documents/chats/$(pairId));
-        allow update: if false;
+        allow update: if isVerifiedStudent()
+          && isValidId(pairId)
+          && isValidId(messageId)
+          && isValidChatMessage(incoming(), pairId, messageId)
+          && request.auth.uid in existing().users
+          && incoming().id == existing().id
+          && incoming().chatId == existing().chatId
+          && incoming().users == existing().users
+          && incoming().senderUid == existing().senderUid
+          && incoming().recipientUid == existing().recipientUid
+          && incoming().createdAt == existing().createdAt
+          && (
+            (request.auth.uid == existing().recipientUid
+              && !('seenAt' in existing())
+              && incoming().seenAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly(['seenAt']))
+            ||
+            (incoming().diff(existing()).affectedKeys().hasOnly(['deletedForUids'])
+              && incoming().deletedForUids is list
+              && incoming().deletedForUids.size() >= 1
+              && incoming().deletedForUids.size() <= 2
+              && request.auth.uid in incoming().deletedForUids
+              && (!('deletedForUids' in existing()) || incoming().deletedForUids.hasAll(existing().deletedForUids)))
+            ||
+            ((existing().senderUid == request.auth.uid || isAdmin())
+              && incoming().deletedForEveryone == true
+              && incoming().text == ''
+              && (!('mediaAssetId' in incoming()) || incoming().mediaAssetId == '')
+              && incoming().diff(existing()).affectedKeys().hasOnly(['deletedForEveryone', 'text', 'mediaAssetId']))
+          );
         allow delete: if isVerifiedStudent()
           && isValidId(pairId)
           && isValidId(messageId)
@@ -670,13 +753,27 @@ service cloud.firestore {
           && isValidId(chunkIndex)
           && isValidMediaChunk(incoming(), assetId, chunkIndex)
           && incoming().ownerUid == request.auth.uid
-          && existsAfter(/databases/$(database)/documents/mediaAssets/$(assetId));
+          && (
+            exists(/databases/$(database)/documents/mediaAssets/$(assetId))
+            || existsAfter(/databases/$(database)/documents/mediaAssets/$(assetId))
+          );
         allow update: if false;
         allow delete: if isVerifiedStudent()
           && isValidId(assetId)
           && isValidId(chunkIndex)
           && (existing().ownerUid == request.auth.uid || isAdmin());
       }
+    }
+
+    // Lightweight Online Presence Status
+    match /presence/{uid} {
+      allow get: if isVerifiedStudent() && isValidId(uid);
+      allow list: if isVerifiedStudent() && existing().online == true;
+      allow create, update: if isOwner(uid)
+        && isValidId(uid)
+        && isValidStudentPresence(incoming(), uid)
+        && incoming().lastSeenAt == request.time;
+      allow delete: if isOwner(uid) && isValidId(uid);
     }
   }
 }

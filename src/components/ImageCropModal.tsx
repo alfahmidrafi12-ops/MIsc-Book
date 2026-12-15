@@ -69,7 +69,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
   const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [rotating, setRotating] = useState(false);
 
-  // Decode selected File into an HTMLImageElement for smooth preview & exact crop
+  // Decode selected File cleanly (handling EXIF orientation & huge mobile photos)
   useEffect(() => {
     if (!open || !file) {
       setBitmap(null);
@@ -84,36 +84,78 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
     }
 
     let cancelled = false;
-    const objectUrl = URL.createObjectURL(file);
+    let activeObjectUrl: string | null = null;
     setLoadError(null);
     setZoom(1);
     setOffset({ x: 0, y: 0 });
 
-    const img = new Image();
-    img.onload = () => {
-      if (cancelled) {
+    const loadViaImgElement = () => {
+      const objectUrl = URL.createObjectURL(file);
+      activeObjectUrl = objectUrl;
+      const img = new Image();
+      img.onload = () => {
+        if (cancelled) {
+          URL.revokeObjectURL(objectUrl);
+          return;
+        }
+        setBitmap({
+          previewUrl: objectUrl,
+          width: img.naturalWidth || img.width,
+          height: img.naturalHeight || img.height,
+          element: img,
+        });
+      };
+      img.onerror = () => {
         URL.revokeObjectURL(objectUrl);
-        return;
-      }
-      setBitmap({
-        previewUrl: objectUrl,
-        width: img.naturalWidth || img.width,
-        height: img.naturalHeight || img.height,
-        element: img,
-      });
+        if (!cancelled) {
+          setLoadError('Could not read this image. Please try another JPG or PNG photo.');
+          setBitmap(null);
+        }
+      };
+      img.src = objectUrl;
     };
-    img.onerror = () => {
-      URL.revokeObjectURL(objectUrl);
-      if (!cancelled) {
-        setLoadError('Could not read this image. Please try another JPG or PNG photo.');
-        setBitmap(null);
-      }
-    };
-    img.src = objectUrl;
+
+    if (typeof createImageBitmap === 'function') {
+      createImageBitmap(file)
+        .then((imgBitmap) => {
+          if (cancelled) {
+            imgBitmap.close();
+            return;
+          }
+          const scale = Math.min(1, 1600 / Math.max(imgBitmap.width, imgBitmap.height));
+          const w = Math.max(1, Math.round(imgBitmap.width * scale));
+          const h = Math.max(1, Math.round(imgBitmap.height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            imgBitmap.close();
+            loadViaImgElement();
+            return;
+          }
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(imgBitmap, 0, 0, w, h);
+          imgBitmap.close();
+          const previewUrl = canvas.toDataURL('image/jpeg', 0.9);
+          setBitmap({
+            previewUrl,
+            width: w,
+            height: h,
+            element: canvas,
+          });
+        })
+        .catch(() => {
+          if (!cancelled) loadViaImgElement();
+        });
+    } else {
+      loadViaImgElement();
+    }
 
     return () => {
       cancelled = true;
-      URL.revokeObjectURL(objectUrl);
+      if (activeObjectUrl) URL.revokeObjectURL(activeObjectUrl);
     };
   }, [open, file]);
 

@@ -29,6 +29,7 @@ import {
 import { AssetImage } from './AssetImage';
 import { PWAInstallButton } from './PWAInstallButton';
 import { VerifiedBadge } from './VerifiedBadge';
+import { AppleEmojiText } from './AppleEmoji';
 
 interface NavbarProps {
   activeTab: ActiveTab;
@@ -50,6 +51,7 @@ interface NavbarProps {
   notifications: StudentNotification[];
   onNotificationClick: (notif: StudentNotification) => void;
   onMarkAllRead: () => void;
+  hideMobileBottomNav?: boolean;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -72,6 +74,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   notifications,
   onNotificationClick,
   onMarkAllRead,
+  hideMobileBottomNav = false,
 }) => {
   const [notifOpen, setNotifOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
@@ -135,8 +138,8 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <>
-      <header className="sticky top-0 z-30 glass-header border-b border-slate-200/80 shadow-[0_2px_12px_rgba(15,23,42,0.035)]">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-2 sm:gap-3 md:gap-6">
+      <header className="sticky top-0 z-30 glass-header border-b border-slate-200/80 shadow-[0_2px_12px_rgba(15,23,42,0.035)] pt-safe">
+        <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 h-12 md:h-14 flex items-center justify-between gap-2 sm:gap-3 md:gap-6">
           {/* Zone 1: Brand + Facebook Search */}
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1 md:flex-initial">
             <motion.button
@@ -265,19 +268,19 @@ export const Navbar: React.FC<NavbarProps> = ({
           </nav>
 
           {/* Zone 3: Create + Notifications + Profile */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <motion.button
               type="button"
               whileTap={{ scale: 0.92 }}
               onClick={() => setMobileSearchOpen((v) => !v)}
               aria-label="Toggle search"
-              className={`xl:hidden w-10 h-10 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-colors ${
+              className={`xl:hidden w-11 h-11 md:w-9 md:h-9 rounded-full flex items-center justify-center transition-colors ${
                 mobileSearchOpen
                   ? 'bg-[#E7F3FF] text-[#1877F2]'
                   : 'bg-[#E4E6EB]/85 hover:bg-[#D8DADF] text-[#050505]'
               }`}
             >
-              <Search className="w-4 h-4" />
+              <Search className="w-[18px] h-[18px] md:w-4 md:h-4" />
             </motion.button>
 
             <motion.button
@@ -309,7 +312,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   ? `${unreadMessagesCount} unread message${unreadMessagesCount === 1 ? '' : 's'}`
                   : 'Messages'
               }
-              className={`relative w-10 h-10 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-colors shrink-0 ${
+              className={`relative w-11 h-11 md:w-9 md:h-9 rounded-full flex items-center justify-center transition-colors shrink-0 ${
                 activeTab === 'messages'
                   ? 'bg-[#1877F2] text-white shadow-xs'
                   : unreadMessagesCount > 0
@@ -317,14 +320,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                     : 'bg-[#E4E6EB]/85 hover:bg-[#D8DADF] text-[#050505]'
               }`}
             >
-              <MessageCircle className="w-4 h-4" />
+              <MessageCircle className="w-[18px] h-[18px] md:w-4 md:h-4" />
               {unreadMessagesCount > 0 && (
                 <motion.span
                   key={unreadMessagesCount}
                   initial={{ scale: 0.5 }}
                   animate={{ scale: 1 }}
                   transition={{ type: 'spring', stiffness: 520, damping: 20 }}
-                  className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#E41E3F] text-white text-[10px] font-bold font-mono-tabular flex items-center justify-center border-2 border-white shadow-xs"
+                  className="absolute top-0.5 right-0.5 md:-top-1 md:-right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#E41E3F] text-white text-[10px] font-bold font-mono-tabular flex items-center justify-center border-2 border-white shadow-xs"
                 >
                   {unreadMessagesCount > 9 ? '9+' : unreadMessagesCount}
                 </motion.span>
@@ -338,19 +341,19 @@ export const Navbar: React.FC<NavbarProps> = ({
                 whileTap={{ scale: 0.92 }}
                 onClick={() => setNotifOpen((prev) => !prev)}
                 aria-label="Notifications"
-                className={`relative w-10 h-10 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-colors ${
+                className={`relative w-11 h-11 md:w-9 md:h-9 rounded-full flex items-center justify-center transition-colors ${
                   notifOpen
                     ? 'bg-[#E7F3FF] text-[#1877F2]'
                     : 'bg-[#E4E6EB]/85 hover:bg-[#D8DADF] text-[#050505]'
                 }`}
               >
-                <Bell className="w-4 h-4" />
+                <Bell className="w-[18px] h-[18px] md:w-4 md:h-4" />
                 {unreadCount > 0 && (
                   <motion.span
                     initial={{ scale: 0 }}
                     animate={{ scale: 1 }}
                     transition={{ type: 'spring', stiffness: 500, damping: 22 }}
-                    className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#E41E3F] text-white text-[10px] font-bold font-mono-tabular flex items-center justify-center border-2 border-white"
+                    className="absolute top-0.5 right-0.5 md:-top-0.5 md:-right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#E41E3F] text-white text-[10px] font-bold font-mono-tabular flex items-center justify-center border-2 border-white"
                   >
                     {unreadCount > 9 ? '9+' : unreadCount}
                   </motion.span>
@@ -364,7 +367,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 6, scale: 0.96 }}
                     transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                    className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-[60px] sm:top-full sm:mt-2 sm:w-96 bg-white border border-[#E4E6EB] rounded-2xl shadow-2xl overflow-hidden z-50 origin-top sm:origin-top-right"
+                    className="fixed sm:absolute left-2.5 right-2.5 sm:left-auto sm:right-0 top-[52px] sm:top-full sm:mt-2 sm:w-96 bg-white border border-[#E4E6EB] rounded-2xl shadow-2xl overflow-hidden z-50 origin-top sm:origin-top-right"
                   >
                     <div className="px-4 py-3 border-b border-[#E4E6EB] flex items-center justify-between">
                       <h3 className="font-display text-base font-bold text-[#050505]">
@@ -447,7 +450,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                                 </p>
                                 {n.previewText && (
                                   <p className="text-[11px] text-[#65676B] truncate mt-0.5">
-                                    {n.previewText}
+                                    <AppleEmojiText text={n.previewText} />
                                   </p>
                                 )}
                                 <p className="text-[11px] font-medium text-[#1877F2] mt-0.5">
@@ -594,12 +597,13 @@ export const Navbar: React.FC<NavbarProps> = ({
         </AnimatePresence>
       </header>
 
-      {/* Mobile Fixed Thumb-Zone Bottom Tab Bar */}
-      <nav
-        aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 glass-header border-t border-[#E4E6EB] shadow-[0_-4px_20px_rgba(0,0,0,0.06)] pb-safe"
-      >
-        <div className="grid grid-cols-5 items-center h-[58px] px-1">
+      {/* Mobile Fixed Thumb-Zone Bottom Tab Bar (52px compact height -> <=15% total sticky height) */}
+      {!hideMobileBottomNav && (
+        <nav
+          aria-label="Mobile navigation"
+          className="md:hidden fixed bottom-0 left-0 right-0 z-40 glass-header border-t border-[#E4E6EB] shadow-[0_-4px_20px_rgba(0,0,0,0.06)] pb-safe"
+        >
+          <div className="grid grid-cols-5 items-center h-[52px] px-1">
           <button
             type="button"
             onClick={() => onSelectTab('feed')}
@@ -712,6 +716,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
         </div>
       </nav>
+      )}
     </>
   );
 };
