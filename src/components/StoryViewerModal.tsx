@@ -17,6 +17,7 @@ import {
   SCHEMA_LIMITS,
 } from '../types/campus';
 import { formatRelativeTime } from '../lib/campusService';
+import { getReadableErrorMessage } from '../lib/firebase';
 import { AssetImage } from './AssetImage';
 import { MediaRenderer } from './MediaRenderer';
 import { VerifiedBadge } from './VerifiedBadge';
@@ -62,6 +63,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
   const [replyText, setReplyText] = useState('');
   const [sendingReply, setSendingReply] = useState(false);
   const [replySentHint, setReplySentHint] = useState<string | null>(null);
+  const [replyError, setReplyError] = useState<string | null>(null);
   const [bursts, setBursts] = useState<FloatingReactionBurst[]>([]);
 
   useEffect(() => {
@@ -70,6 +72,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
       setConfirmDelete(false);
       setReplyText('');
       setReplySentHint(null);
+      setReplyError(null);
     }
   }, [initialIndex]);
 
@@ -121,6 +124,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
     e.preventDefault();
     if (!current || !replyText.trim() || sendingReply) return;
     setSendingReply(true);
+    setReplyError(null);
     try {
       if (onReplyStory) {
         await onReplyStory(current, replyText.trim());
@@ -131,6 +135,8 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
         onClose();
         onOpenComments(current);
       }
+    } catch (err) {
+      setReplyError(getReadableErrorMessage(err, 'Could not send story reply.'));
     } finally {
       setSendingReply(false);
     }
@@ -345,7 +351,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
             )}
 
             {/* Authentic Facebook Bottom Story Bar: Caption + Reply Input + Tap-to-React Emojis */}
-            <div className="relative z-20 p-3.5 bg-gradient-to-t from-black/90 via-black/65 to-transparent text-white space-y-2.5">
+            <div className="relative z-20 p-3.5 pb-[calc(0.85rem+env(safe-area-inset-bottom,0px))] sm:pb-3.5 bg-gradient-to-t from-black/90 via-black/65 to-transparent text-white space-y-2.5">
               {hasMedia && current.caption && (
                 <p className="text-xs sm:text-sm text-white/95 line-clamp-2 leading-relaxed px-1">
                   <AppleEmojiText text={current.caption} />
@@ -357,6 +363,11 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                   {replySentHint}
                 </div>
               )}
+              {replyError && (
+                <div className="text-center text-[11px] font-semibold text-rose-300">
+                  {replyError}
+                </div>
+              )}
 
               <div className="flex items-center justify-between gap-1 overflow-x-auto no-scrollbar py-0.5">
                 {STORY_QUICK_REACTIONS.map((item) => (
@@ -365,7 +376,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                     type="button"
                     onClick={() => handleTapEmoji(item.id, item.emoji)}
                     title={item.label}
-                    className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/25 hover:scale-110 active:scale-90 transition-all flex items-center justify-center shrink-0"
+                    className="w-11 h-11 sm:w-10 sm:h-10 rounded-full bg-white/10 hover:bg-white/25 hover:scale-110 active:scale-90 transition-all flex items-center justify-center shrink-0"
                   >
                     <AppleEmoji emoji={item.emoji} sizeClassName="w-6 h-6" eager />
                   </button>
@@ -373,21 +384,21 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
               </div>
 
               <div className="flex items-center gap-2">
-                <form onSubmit={handleSendQuickReply} className="flex-1 flex items-center gap-1.5">
+                <form onSubmit={handleSendQuickReply} className="flex-1 flex items-center gap-1.5 min-w-0">
                   <input
                     type="text"
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
                     maxLength={SCHEMA_LIMITS.commentMax}
                     placeholder="Send a message..."
-                    className="flex-1 h-10 px-4 rounded-full bg-white/15 border border-white/25 text-xs sm:text-sm text-white placeholder:text-white/70 focus:outline-none focus:bg-black/50 focus:border-white/50"
+                    className="flex-1 min-w-0 h-11 sm:h-10 px-4 rounded-full bg-white/15 border border-white/25 text-base sm:text-sm text-white placeholder:text-white/70 focus:outline-none focus:bg-black/50 focus:border-white/50"
                   />
                   {replyText.trim() && (
                     <button
                       type="submit"
                       disabled={sendingReply}
                       aria-label="Send story reply"
-                      className="w-10 h-10 rounded-full bg-[#1877F2] hover:bg-[#166FE5] text-white flex items-center justify-center shrink-0"
+                      className="w-11 h-11 sm:w-10 sm:h-10 rounded-full bg-[#1877F2] hover:bg-[#166FE5] text-white flex items-center justify-center shrink-0"
                     >
                       {sendingReply ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -404,7 +415,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                     onClose();
                     onOpenComments(current);
                   }}
-                  className="h-10 px-3 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-semibold shrink-0"
+                  className="h-11 sm:h-10 px-3.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-semibold shrink-0"
                 >
                   Comments ({current.commentsCount})
                 </button>

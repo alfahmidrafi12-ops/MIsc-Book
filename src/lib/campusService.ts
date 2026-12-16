@@ -3,6 +3,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   increment,
   limit,
@@ -1417,46 +1418,84 @@ export function subscribeChatMessages(
   );
 }
 
+function safeUnicodeSlice(value: string, maxUnits: number): string {
+  if (!value || value.length <= maxUnits) return value;
+  let end = maxUnits;
+  if (end > 0) {
+    const lastCode = value.charCodeAt(end - 1);
+    if (lastCode >= 0xd800 && lastCode <= 0xdbff) {
+      end -= 1;
+    }
+  }
+  return value.slice(0, Math.max(0, end));
+}
+
+function isValidSafeFirestoreId(value: string): boolean {
+  return /^[a-zA-Z0-9_-]{1,260}$/.test(value);
+}
+
 export async function sendDirectMessage(
   me: StudentProfile,
   recipientUid: string,
   text: string,
   mediaAssetId?: string,
   replyTo?: ChatReplyRef | null,
-  knownThread?: ChatThread
+  knownThread?: ChatThread,
+  options?: {
+    presetMessageId?: string;
+    threadKnownMissing?: boolean;
+  }
 ): Promise<string> {
-  const cleanText = text.trim().slice(0, SCHEMA_LIMITS.chatMessageMax);
+  const cleanText = safeUnicodeSlice(text.trim(), SCHEMA_LIMITS.chatMessageMax).trim();
   const cleanMediaId = (mediaAssetId || '').trim().slice(0, 128);
   if (cleanText.length < SCHEMA_LIMITS.chatMessageMin && !cleanMediaId) {
     throw new Error('Please write a message or attach a photo first.');
   }
   const cleanReply: ChatReplyRef | undefined =
-    replyTo && replyTo.messageId && replyTo.senderUid && replyTo.senderName
+    replyTo &&
+    replyTo.messageId &&
+    replyTo.senderUid &&
+    replyTo.senderName &&
+    isValidSafeFirestoreId(replyTo.messageId) &&
+    isValidSafeFirestoreId(replyTo.senderUid)
       ? {
-          messageId: replyTo.messageId.slice(0, 128),
-          senderUid: replyTo.senderUid.slice(0, 128),
-          senderName: replyTo.senderName.trim().slice(0, 80) || 'Classmate',
-          text: (replyTo.text || '').trim().slice(0, 300),
+          messageId: replyTo.messageId,
+          senderUid: replyTo.senderUid,
+          senderName: safeUnicodeSlice(replyTo.senderName.trim(), 80).trim() || 'Classmate',
+          text: safeUnicodeSlice((replyTo.text || '').trim(), 300),
           ...(replyTo.hasPhoto ? { hasPhoto: true } : {}),
         }
       : undefined;
   const threadPreview = cleanText || '📷 Sent a photo';
   const pairId = getFriendshipPairId(me.uid, recipientUid);
   const users: [string, string] = me.uid < recipientUid ? [me.uid, recipientUid] : [recipientUid, me.uid];
-  const messageId = generateSafeId('msg');
+  const messageId =
+    options?.presetMessageId && isValidSafeFirestoreId(options.presetMessageId)
+      ? options.presetMessageId
+      : generateSafeId('msg');
   const path = `chats/${pairId}/messages/${messageId}`;
+  const threadRef = doc(db, 'chats', pairId);
+  const msgRef = doc(db, 'chats', pairId, 'messages', messageId);
 
   try {
-    const threadRef = doc(db, 'chats', pairId);
     let existingData: ChatThread | null = knownThread || null;
-    if (!existingData) {
-      const existingSnap = await withTimeout(getDoc(threadRef), 7_500, 'Chat lookup timed out.');
-      existingData = existingSnap.exists() ? (existingSnap.data() as ChatThread) : null;
+    if (!existingData && !options?.threadKnownMissing) {
+      try {
+        const existingSnap = await withTimeout(getDoc(threadRef), 5_500, 'Chat lookup timed out.');
+        existingData = existingSnap.exists() ? (existingSnap.data() as ChatThread) : null;
+      } catch (lookupErr) {
+        const lower = lookupErr instanceof Error ? lookupErr.message.toLowerCase() : '';
+        if (lower.includes('offline')) {
+          throw lookupErr;
+        }
+        // Proceed with write & let server/retry resolve existing thread state if needed
+        existingData = null;
+      }
     }
 
     const buildMessageAndThreadBatch = (threadDoc: ChatThread | null) => {
       const batch = writeBatch(db);
-      batch.set(doc(db, 'chats', pairId, 'messages', messageId), {
+      batch.set(msgRef, {
         id: messageId,
         chatId: pairId,
         users,
@@ -1499,32 +1538,108 @@ export async function sendDirectMessage(
       return batch;
     };
 
-    try {
-      await withTimeout(
-        buildMessageAndThreadBatch(existingData).commit(),
-        12_000,
-        'Sending message timed out.'
-      );
-    } catch (commitErr) {
-      const code = (commitErr as { code?: string } | null)?.code || '';
-      const msg = commitErr instanceof Error ? commitErr.message.toLowerCase() : '';
-      if (existingData && (code === 'not-found' || msg.includes('no document to update'))) {
+    const commitWithRecovery = async (threadDoc: ChatThread | null): Promise<void> => {
+      try {
         await withTimeout(
-          buildMessageAndThreadBatch(null).commit(),
-          12_000,
+          buildMessageAndThreadBatch(threadDoc).commit(),
+          14_000,
           'Sending message timed out.'
         );
-      } else {
+      } catch (commitErr) {
+        const code = (commitErr as { code?: string } | null)?.code || '';
+        const msg = commitErr instanceof Error ? commitErr.message.toLowerCase() : '';
+
+        // If we thought the thread existed, but it didn't -> create it
+        if (threadDoc && (code === 'not-found' || msg.includes('no document to update'))) {
+          await withTimeout(
+            buildMessageAndThreadBatch(null).commit(),
+            14_000,
+            'Sending message timed out.'
+          );
+          return;
+        }
+
+        // If we thought the thread didn't exist, check if server already has it (e.g. race or missing cache)
+        if (
+          !threadDoc &&
+          (code === 'permission-denied' ||
+            code === 'already-exists' ||
+            msg.includes('permission') ||
+            msg.includes('already exists'))
+        ) {
+          let serverThreadSnap = null;
+          try {
+            serverThreadSnap = await withTimeout(getDocFromServer(threadRef), 5_000);
+          } catch {
+            try {
+              serverThreadSnap = await withTimeout(getDoc(threadRef), 5_000);
+            } catch {
+              serverThreadSnap = null;
+            }
+          }
+          if (serverThreadSnap && serverThreadSnap.exists()) {
+            await withTimeout(
+              buildMessageAndThreadBatch(serverThreadSnap.data() as ChatThread).commit(),
+              14_000,
+              'Sending message timed out.'
+            );
+            return;
+          }
+        }
+
+        // If commit timed out or hit a transient network error, first check if server actually persisted it
+        if (
+          msg.includes('timed out') ||
+          msg.includes('unavailable') ||
+          code === 'unavailable' ||
+          code === 'deadline-exceeded'
+        ) {
+          try {
+            const persistedSnap = await withTimeout(getDocFromServer(msgRef), 5_000);
+            if (persistedSnap.exists()) {
+              return;
+            }
+          } catch {
+            // Fall through to one quick retry
+          }
+          await new Promise((r) => setTimeout(r, 450));
+          await withTimeout(
+            buildMessageAndThreadBatch(threadDoc).commit(),
+            14_000,
+            'Sending message timed out.'
+          );
+          return;
+        }
+
+        // If permission-denied persisted, verify friendship status for a clear message
+        if (code === 'permission-denied' || msg.includes('permission')) {
+          try {
+            const fSnap = await withTimeout(getDoc(doc(db, 'friendships', pairId)), 4_000);
+            const fStatus = fSnap.exists() ? (fSnap.data() as Friendship).status : null;
+            if (fStatus !== 'accepted') {
+              throw new Error(
+                'You can only message accepted friends. Send or accept a friend request first.'
+              );
+            }
+          } catch (fErr) {
+            if (fErr instanceof Error && fErr.message.includes('accepted friends')) {
+              throw fErr;
+            }
+          }
+        }
+
         throw commitErr;
       }
-    }
+    };
+
+    await commitWithRecovery(existingData);
 
     void createNotificationSafe(
       recipientUid,
       me,
       'message',
       pairId,
-      threadPreview.slice(0, 90)
+      safeUnicodeSlice(threadPreview, 90)
     );
 
     return messageId;
@@ -1561,7 +1676,7 @@ export async function markChatThreadRead(
         });
       }
     }
-    await batch.commit();
+    await withTimeout(batch.commit(), 8_000, 'Read receipt timed out.');
   } catch {
     // Non-blocking read receipt
   }

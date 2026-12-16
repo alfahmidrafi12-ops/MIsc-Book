@@ -317,7 +317,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 6, scale: 0.96 }}
                     transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                    className="fixed sm:absolute left-2.5 right-2.5 sm:left-auto sm:right-0 top-[52px] sm:top-full sm:mt-2 sm:w-72 bg-white border border-[#E4E6EB] rounded-2xl shadow-2xl overflow-hidden z-50 origin-top sm:origin-top-right p-2 space-y-1"
+                    className="fixed sm:absolute left-2.5 right-2.5 sm:left-auto sm:right-0 top-[52px] sm:top-full sm:mt-2 sm:w-72 max-h-[72dvh] overflow-y-auto overscroll-contain bg-white border border-[#E4E6EB] rounded-2xl shadow-2xl z-50 origin-top sm:origin-top-right p-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] space-y-1"
                   >
                     <p className="px-3 py-1.5 text-xs font-bold text-[#65676B] uppercase tracking-wider">
                       Campus Menu
@@ -531,7 +531,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       )}
                     </div>
 
-                    <div className="max-h-[65vh] sm:max-h-96 overflow-y-auto divide-y divide-slate-100">
+                    <div className="max-h-[65dvh] sm:max-h-96 overflow-y-auto overscroll-contain divide-y divide-slate-100 pb-[env(safe-area-inset-bottom,0px)]">
                       {notifications.length === 0 ? (
                         <div className="p-8 text-center text-xs text-slate-500">
                           You&apos;re all caught up. Likes, comments, shares, and friend requests
@@ -610,39 +610,39 @@ export const Navbar: React.FC<NavbarProps> = ({
                                       className="mt-2 flex items-center gap-2"
                                       onClick={(e) => e.stopPropagation()}
                                     >
-                                      <button
-                                        type="button"
-                                        disabled={isBusy}
-                                        onClick={async () => {
-                                          setBusyNotifPairId(pendingFriendship.id);
-                                          try {
-                                            await onAcceptFriendRequest(pendingFriendship);
-                                            if (!n.read) onNotificationClick(n);
-                                          } finally {
-                                            setBusyNotifPairId(null);
-                                          }
-                                        }}
-                                        className="h-8 px-3 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-50"
-                                      >
-                                        <Check className="w-3.5 h-3.5" />
-                                        Confirm
-                                      </button>
-                                      <button
-                                        type="button"
-                                        disabled={isBusy}
-                                        onClick={async () => {
-                                          setBusyNotifPairId(pendingFriendship.id);
-                                          try {
-                                            await onDeclineFriendRequest(pendingFriendship.id);
-                                          } finally {
-                                            setBusyNotifPairId(null);
-                                          }
-                                        }}
-                                        className="h-8 px-3 rounded-lg bg-[#E4E6EB] hover:bg-[#D8DADF] text-[#050505] text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-50"
-                                      >
-                                        <X className="w-3.5 h-3.5" />
-                                        Delete
-                                      </button>
+                                        <button
+                                          type="button"
+                                          disabled={isBusy}
+                                          onClick={async () => {
+                                            setBusyNotifPairId(pendingFriendship.id);
+                                            try {
+                                              await onAcceptFriendRequest(pendingFriendship);
+                                              if (!n.read) onNotificationClick(n);
+                                            } finally {
+                                              setBusyNotifPairId(null);
+                                            }
+                                          }}
+                                          className="min-h-[38px] px-3.5 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-50"
+                                        >
+                                          <Check className="w-3.5 h-3.5" />
+                                          Confirm
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={isBusy}
+                                          onClick={async () => {
+                                            setBusyNotifPairId(pendingFriendship.id);
+                                            try {
+                                              await onDeclineFriendRequest(pendingFriendship.id);
+                                            } finally {
+                                              setBusyNotifPairId(null);
+                                            }
+                                          }}
+                                          className="min-h-[38px] px-3.5 rounded-lg bg-[#E4E6EB] hover:bg-[#D8DADF] text-[#050505] text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-50"
+                                        >
+                                          <X className="w-3.5 h-3.5" />
+                                          Delete
+                                        </button>
                                     </div>
                                   )}
                               </div>
@@ -694,7 +694,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   value={searchQuery}
                   onChange={(e) => onSearchChange(e.target.value)}
                   placeholder="Search @username, name, or ID..."
-                  className="w-full h-9 px-3.5 rounded-full bg-[#F0F2F5] text-sm text-[#050505] placeholder:text-[#65676B] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#1877F2]/25"
+                  className="w-full h-10 px-4 rounded-full bg-[#F0F2F5] text-base md:text-sm text-[#050505] placeholder:text-[#65676B] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#1877F2]/25"
                 />
                 {searchQuery.trim().length > 0 && onSelectStudent && (
                   <div className="rounded-xl border border-[#E4E6EB] bg-white overflow-hidden">
@@ -703,7 +703,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         No students matched &ldquo;{searchQuery.trim()}&rdquo;
                       </p>
                     ) : (
-                      <div className="max-h-56 overflow-y-auto divide-y divide-slate-100">
+                      <div className="max-h-56 overflow-y-auto overscroll-contain divide-y divide-slate-100">
                         {matchedStudents.map((s) => (
                           <button
                             key={s.uid}
@@ -712,7 +712,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                               setMobileSearchOpen(false);
                               onSelectStudent(s);
                             }}
-                            className="w-full px-3 py-2 flex items-center gap-2.5 hover:bg-[#F0F2F5] text-left"
+                            className="w-full min-h-[48px] px-3 py-2 flex items-center gap-2.5 hover:bg-[#F0F2F5] text-left"
                           >
                             <AssetImage
                               src={s.avatarUrl}

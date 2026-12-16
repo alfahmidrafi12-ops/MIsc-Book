@@ -140,7 +140,10 @@ export function getReadableErrorMessage(
       return 'Could not save this post right now. Please refresh and try again.';
     }
     if (path.startsWith('chats/')) {
-      return 'You can only message accepted friends. Send or accept a friend request first.';
+      if (lower.includes('accepted friends')) {
+        return 'You can only message accepted friends. Send or accept a friend request first.';
+      }
+      return 'Could not deliver this message right now. Please make sure you are accepted friends and try again.';
     }
     if (path.startsWith('posts')) {
       return 'Could not publish this post. Make sure your student profile is complete and all fields are within limits.';

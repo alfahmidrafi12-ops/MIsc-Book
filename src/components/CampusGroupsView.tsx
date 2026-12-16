@@ -558,7 +558,7 @@ export const CampusGroupsView: React.FC<CampusGroupsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onSelectGroupId(group.id)}
-                    className="h-9 rounded-xl bg-[#F0F2F5] hover:bg-[#E4E6EB] text-[#050505] text-xs font-semibold transition-colors"
+                    className="h-11 sm:h-9 rounded-xl bg-[#F0F2F5] hover:bg-[#E4E6EB] text-[#050505] text-xs font-semibold transition-colors"
                   >
                     Open
                   </button>
@@ -566,7 +566,7 @@ export const CampusGroupsView: React.FC<CampusGroupsViewProps> = ({
                     type="button"
                     disabled={isBusy}
                     onClick={() => void handleToggleMembership(group)}
-                    className={`h-9 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors disabled:opacity-50 ${
+                    className={`h-11 sm:h-9 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors disabled:opacity-50 ${
                       isJoined
                         ? 'bg-[#E7F3FF] text-[#1877F2] hover:bg-[#DBEAFE]'
                         : 'bg-[#1877F2] hover:bg-[#166FE5] text-white'
@@ -609,22 +609,23 @@ export const CampusGroupsView: React.FC<CampusGroupsViewProps> = ({
               exit={{ y: 20, opacity: 0, scale: 0.97 }}
               transition={{ duration: 0.18 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl border border-[#E4E6EB] shadow-2xl overflow-hidden pb-safe"
+              className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl border border-[#E4E6EB] shadow-2xl overflow-hidden max-h-[90dvh] flex flex-col"
             >
-              <div className="px-4 py-3.5 border-b border-[#E4E6EB] flex items-center justify-between">
+              <div className="w-10 h-1 rounded-full bg-[#CED0D4] mx-auto mt-2.5 sm:hidden shrink-0" />
+              <div className="px-4 py-3.5 border-b border-[#E4E6EB] flex items-center justify-between shrink-0">
                 <h2 className="font-display text-base font-bold text-[#050505]">Create Group</h2>
                 <button
                   type="button"
                   disabled={creating}
                   onClick={() => setCreateOpen(false)}
                   aria-label="Close create group modal"
-                  className="w-9 h-9 rounded-full bg-[#F0F2F5] hover:bg-[#E4E6EB] text-[#65676B] flex items-center justify-center"
+                  className="w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-[#F0F2F5] hover:bg-[#E4E6EB] text-[#65676B] flex items-center justify-center"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <form onSubmit={handleCreateSubmit} className="p-4 space-y-3.5">
+              <form onSubmit={handleCreateSubmit} className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-4 space-y-3.5 overflow-y-auto overscroll-contain">
                 {createError && (
                   <p className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
                     {createError}

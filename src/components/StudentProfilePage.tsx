@@ -339,7 +339,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 px-2 min-h-[38px] rounded-lg hover:bg-slate-100 transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 px-2 min-h-[44px] sm:min-h-[38px] rounded-lg hover:bg-slate-100 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
             Back to Feed
@@ -348,7 +348,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
             <button
               type="button"
               onClick={() => void handleShareProfileLink()}
-              className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg bg-[#F0F2F5] hover:bg-[#E4E6EB] text-[11px] font-semibold text-[#050505] transition-colors"
+              className="inline-flex items-center gap-1 px-3 min-h-[40px] sm:min-h-[32px] rounded-lg bg-[#F0F2F5] hover:bg-[#E4E6EB] text-[11px] font-semibold text-[#050505] transition-colors"
             >
               {copiedProfileLink ? (
                 <>
@@ -363,12 +363,12 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                 </>
               )}
             </button>
-            <span className="text-xs font-mono-tabular text-slate-400">{profile.schoolId}</span>
+            <span className="text-xs font-mono-tabular text-slate-400 hidden xs:inline">{profile.schoolId}</span>
             {isOwnProfile && (
               <button
                 type="button"
                 onClick={() => void onSignOut()}
-                className="sm:hidden inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-rose-200 text-[11px] font-semibold text-[#E41E3F] hover:bg-rose-50 transition-colors"
+                className="sm:hidden inline-flex items-center gap-1 px-3 min-h-[40px] rounded-lg border border-rose-200 text-[11px] font-semibold text-[#E41E3F] hover:bg-rose-50 transition-colors"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 Sign Out
@@ -461,7 +461,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   <label
                     title="Upload and crop profile picture"
                     aria-label="Upload and crop profile picture"
-                    className="absolute bottom-0.5 right-0.5 sm:bottom-2 sm:right-2 w-9 h-9 rounded-full bg-[#E4E6EB] hover:bg-[#D8DADF] border-2 border-white text-[#050505] flex items-center justify-center cursor-pointer shadow-sm transition-transform active:scale-95"
+                    className="absolute bottom-0 right-0 sm:bottom-2 sm:right-2 w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-[#E4E6EB] hover:bg-[#D8DADF] border-2 border-white text-[#050505] flex items-center justify-center cursor-pointer shadow-sm transition-transform active:scale-95"
                   >
                     {uploadingPhoto === 'avatar' ? (
                       <Loader2 className="w-4 h-4 animate-spin text-[#1877F2]" />
@@ -513,7 +513,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     type="button"
                     whileTap={{ scale: 0.96 }}
                     onClick={() => onOpenCreate('story')}
-                    className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#1877F2] text-white text-[13.5px] font-semibold hover:bg-[#166FE5] shadow-xs transition-colors whitespace-nowrap"
+                    className="min-h-[44px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#1877F2] text-white text-[13.5px] font-semibold hover:bg-[#166FE5] shadow-xs transition-colors whitespace-nowrap"
                   >
                     <Camera className="w-4 h-4" />
                     Add to story
@@ -522,7 +522,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     type="button"
                     whileTap={{ scale: 0.96 }}
                     onClick={openEditModal}
-                    className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#E4E6EB] hover:bg-[#D8DADF] text-[13.5px] font-semibold text-[#050505] transition-colors whitespace-nowrap"
+                    className="min-h-[44px] sm:min-h-[38px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#E4E6EB] hover:bg-[#D8DADF] text-[13.5px] font-semibold text-[#050505] transition-colors whitespace-nowrap"
                   >
                     <Pencil className="w-4 h-4" />
                     Edit profile
@@ -1116,13 +1116,13 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   type="button"
                   onClick={() => setEditOpen(false)}
                   aria-label="Close edit profile"
-                  className="w-9 h-9 rounded-full hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors flex items-center justify-center"
+                  className="w-10 h-10 sm:w-9 sm:h-9 rounded-full hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-colors flex items-center justify-center"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-              <form onSubmit={handleSaveProfile} className="p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:pb-5 space-y-4 overflow-y-auto">
+              <form onSubmit={handleSaveProfile} className="p-4 sm:p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:pb-5 space-y-4 overflow-y-auto overscroll-contain">
                 {error && (
                   <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-[#E41E3F]">
                     {error}

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, Copy, Loader2, MessageCircle, Repeat2, Send, X } from 'lucide-react';
-import { CampusPost, SCHEMA_LIMITS, StudentProfile } from '../types/campus';
+import { CampusPost, ChatThread, SCHEMA_LIMITS, StudentProfile } from '../types/campus';
 import {
   createCampusPost,
   recordPostShare,
@@ -14,6 +14,8 @@ interface ShareModalProps {
   post: CampusPost | null;
   student: StudentProfile;
   friends?: StudentProfile[];
+  threads?: ChatThread[];
+  threadsLoaded?: boolean;
   onClose: () => void;
   onShareSuccess: (message: string) => void;
 }
@@ -50,6 +52,8 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   post,
   student,
   friends = [],
+  threads = [],
+  threadsLoaded = false,
   onClose,
   onShareSuccess,
 }) => {
@@ -159,10 +163,16 @@ export const ShareModal: React.FC<ShareModalProps> = ({
       const preview = post.caption
         ? `"${post.caption.slice(0, 90)}"`
         : `a ${post.kind} by ${post.authorName}`;
+      const existingThread = threads.find((t) => t.users.includes(friend.uid));
+      const threadKnownMissing = !existingThread && threadsLoaded && threads.length < 40;
       await sendDirectMessage(
         student,
         friend.uid,
-        `Shared ${post.authorName}'s post: ${preview}\n${shareUrl}`
+        `Shared ${post.authorName}'s post: ${preview}\n${shareUrl}`,
+        '',
+        null,
+        existingThread,
+        { threadKnownMissing }
       );
       setSentUids((prev) => new Set(prev).add(friend.uid));
       void recordPostShare(post, student, 'copy_link').catch(() => {});
@@ -200,13 +210,13 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                 type="button"
                 onClick={handleClose}
                 aria-label="Close share modal"
-                className="absolute right-3.5 w-9 h-9 rounded-full bg-[#E4E6EB] hover:bg-[#D8DADF] text-[#050505] transition-colors flex items-center justify-center"
+                className="absolute right-3 w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-[#E4E6EB] hover:bg-[#D8DADF] text-[#050505] transition-colors flex items-center justify-center"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-4 space-y-3.5 max-h-[82dvh] overflow-y-auto">
+            <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-4 space-y-3.5 max-h-[82dvh] overflow-y-auto overscroll-contain">
               {error && (
                 <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-[#E41E3F]">
                   {error}

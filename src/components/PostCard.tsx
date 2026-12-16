@@ -365,7 +365,7 @@ export const PostCard: React.FC<PostCardProps> = ({
             onClick={() => void onToggleSave(post.id)}
             aria-label={isSaved ? 'Unsave post' : 'Save post'}
             title={isSaved ? 'Saved — tap to remove' : 'Save post'}
-            className={`min-h-[40px] min-w-[40px] rounded-full flex items-center justify-center transition-colors ${
+            className={`min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center transition-colors ${
               isSaved
                 ? 'text-[#1877F2] bg-[#E7F3FF]/85 hover:bg-[#E7F3FF]'
                 : 'text-[#65676B] hover:text-[#050505] hover:bg-[#F0F2F5]'
@@ -382,7 +382,7 @@ export const PostCard: React.FC<PostCardProps> = ({
                 setConfirmDelete(false);
               }}
               aria-label="Post options"
-              className="min-h-[40px] min-w-[40px] rounded-full text-[#65676B] hover:text-[#050505] hover:bg-[#F0F2F5] flex items-center justify-center transition-colors"
+              className="min-h-[44px] min-w-[44px] rounded-full text-[#65676B] hover:text-[#050505] hover:bg-[#F0F2F5] flex items-center justify-center transition-colors"
             >
               <MoreHorizontal className="w-5 h-5" />
             </button>
@@ -758,7 +758,7 @@ export const PostCard: React.FC<PostCardProps> = ({
                   if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
                 }}
                 onMouseLeave={closePickerDelayed}
-                className="absolute bottom-full left-0 mb-1.5 z-30 bg-white border border-[#E4E6EB] rounded-full px-2 py-1.5 shadow-xl flex items-center gap-0.5 sm:gap-1"
+                className="absolute bottom-full left-0 mb-1.5 z-30 max-w-[calc(100vw-24px)] overflow-x-auto no-scrollbar bg-white border border-[#E4E6EB] rounded-full px-1.5 sm:px-2 py-1.5 shadow-xl flex items-center gap-0.5 sm:gap-1"
               >
                 {REACTION_OPTIONS.map((r, i) => (
                   <motion.button
@@ -776,7 +776,7 @@ export const PostCard: React.FC<PostCardProps> = ({
                     whileTap={{ scale: 0.9 }}
                     onClick={() => void handleSelectReaction(userReaction === r.id ? null : r.id)}
                     title={r.label}
-                    className={`w-9 h-9 sm:w-9 sm:h-9 rounded-full flex items-center justify-center shrink-0 ${
+                    className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
                       userReaction === r.id ? 'bg-[#E7F3FF] ring-2 ring-[#1877F2]/35' : ''
                     }`}
                   >
@@ -798,7 +798,7 @@ export const PostCard: React.FC<PostCardProps> = ({
               if (longPressRef.current) window.clearTimeout(longPressRef.current);
             }}
             disabled={busyReact}
-            className={`w-full min-h-[40px] rounded-md inline-flex items-center justify-center gap-1.5 sm:gap-2 px-1 text-[13px] sm:text-[14px] font-semibold transition-colors whitespace-nowrap ${
+            className={`w-full min-h-[44px] rounded-md inline-flex items-center justify-center gap-1.5 sm:gap-2 px-1 text-[13px] sm:text-[14px] font-semibold transition-colors whitespace-nowrap ${
               activeReactionMeta
                 ? `${activeReactionMeta.colorClass} ${
                     activeReactionMeta.id === 'love'
@@ -835,7 +835,7 @@ export const PostCard: React.FC<PostCardProps> = ({
           type="button"
           whileTap={{ scale: 0.94 }}
           onClick={() => onOpenComments(post)}
-          className="min-h-[40px] rounded-md inline-flex items-center justify-center gap-1.5 sm:gap-2 px-1 text-[13px] sm:text-[14px] font-semibold text-[#65676B] hover:bg-[#F0F2F5] hover:text-[#050505] transition-colors whitespace-nowrap"
+          className="min-h-[44px] rounded-md inline-flex items-center justify-center gap-1.5 sm:gap-2 px-1 text-[13px] sm:text-[14px] font-semibold text-[#65676B] hover:bg-[#F0F2F5] hover:text-[#050505] transition-colors whitespace-nowrap"
         >
           <MessageCircle className="w-[18px] h-[18px] shrink-0" />
           <span>Comment</span>
@@ -845,7 +845,7 @@ export const PostCard: React.FC<PostCardProps> = ({
           type="button"
           whileTap={{ scale: 0.94 }}
           onClick={() => onOpenShare(post)}
-          className="min-h-[40px] rounded-md inline-flex items-center justify-center gap-1.5 sm:gap-2 px-1 text-[13px] sm:text-[14px] font-semibold text-[#65676B] hover:bg-[#F0F2F5] hover:text-[#050505] transition-colors whitespace-nowrap"
+          className="min-h-[44px] rounded-md inline-flex items-center justify-center gap-1.5 sm:gap-2 px-1 text-[13px] sm:text-[14px] font-semibold text-[#65676B] hover:bg-[#F0F2F5] hover:text-[#050505] transition-colors whitespace-nowrap"
         >
           <Share2 className="w-[18px] h-[18px] shrink-0" />
           <span>Share</span>

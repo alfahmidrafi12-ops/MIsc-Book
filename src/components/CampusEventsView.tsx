@@ -204,11 +204,11 @@ export const CampusEventsView: React.FC<CampusEventsViewProps> = ({
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[#F0F2F5] w-fit">
+          <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[#F0F2F5] w-full sm:w-fit">
             <button
               type="button"
               onClick={() => setSubTab('upcoming')}
-              className={`px-3.5 h-8 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+              className={`flex-1 sm:flex-initial px-3.5 h-10 sm:h-8 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
                 subTab === 'upcoming'
                   ? 'bg-white text-[#1877F2] shadow-2xs'
                   : 'text-[#65676B] hover:text-[#050505]'
@@ -220,7 +220,7 @@ export const CampusEventsView: React.FC<CampusEventsViewProps> = ({
             <button
               type="button"
               onClick={() => setSubTab('rsvps')}
-              className={`px-3.5 h-8 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+              className={`flex-1 sm:flex-initial px-3.5 h-10 sm:h-8 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
                 subTab === 'rsvps'
                   ? 'bg-white text-[#1877F2] shadow-2xs'
                   : 'text-[#65676B] hover:text-[#050505]'
@@ -232,13 +232,13 @@ export const CampusEventsView: React.FC<CampusEventsViewProps> = ({
           </div>
 
           <div className="relative flex-1 sm:max-w-xs">
-            <Search className="w-4 h-4 text-[#65676B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#65676B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search campus events..."
-              className="w-full h-9 pl-9 pr-3 rounded-full bg-[#F0F2F5] text-xs sm:text-sm text-[#050505] placeholder:text-[#65676B] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#1877F2]/25"
+              className="w-full h-10 sm:h-9 pl-9 pr-3.5 rounded-full bg-[#F0F2F5] text-base sm:text-sm text-[#050505] placeholder:text-[#65676B] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#1877F2]/25"
             />
           </div>
         </div>
@@ -411,22 +411,23 @@ export const CampusEventsView: React.FC<CampusEventsViewProps> = ({
               exit={{ y: 20, opacity: 0, scale: 0.97 }}
               transition={{ duration: 0.18 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl border border-[#E4E6EB] shadow-2xl overflow-hidden pb-safe"
+              className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl border border-[#E4E6EB] shadow-2xl overflow-hidden max-h-[90dvh] flex flex-col"
             >
-              <div className="px-4 py-3.5 border-b border-[#E4E6EB] flex items-center justify-between">
+              <div className="w-10 h-1 rounded-full bg-[#CED0D4] mx-auto mt-2.5 sm:hidden shrink-0" />
+              <div className="px-4 py-3.5 border-b border-[#E4E6EB] flex items-center justify-between shrink-0">
                 <h2 className="font-display text-base font-bold text-[#050505]">Create Event</h2>
                 <button
                   type="button"
                   disabled={creating}
                   onClick={() => setCreateOpen(false)}
                   aria-label="Close create event modal"
-                  className="w-9 h-9 rounded-full bg-[#F0F2F5] hover:bg-[#E4E6EB] text-[#65676B] flex items-center justify-center"
+                  className="w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-[#F0F2F5] hover:bg-[#E4E6EB] text-[#65676B] flex items-center justify-center"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <form onSubmit={handleCreateSubmit} className="p-4 space-y-3">
+              <form onSubmit={handleCreateSubmit} className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-4 space-y-3 overflow-y-auto overscroll-contain">
                 {createError && (
                   <p className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
                     {createError}

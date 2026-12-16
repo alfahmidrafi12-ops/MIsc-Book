@@ -592,16 +592,20 @@ async function compressVideoForFirestore(
   );
 }
 
-async function commitBatchWithRetry(commitFn: () => Promise<void>): Promise<void> {
+async function commitBatchWithRetry(
+  commitFn: () => Promise<void>,
+  timeoutMs = 25_000,
+  timeoutMessage = 'Upload timed out. Please try again.'
+): Promise<void> {
   try {
-    await withTimeout(commitFn(), 25_000, 'Upload timed out. Please try again.');
+    await withTimeout(commitFn(), timeoutMs, timeoutMessage);
   } catch (err) {
     const msg = err instanceof Error ? err.message.toLowerCase() : '';
     if (msg.includes('permission') || msg.includes('quota') || msg.includes('offline')) {
       throw err;
     }
-    await new Promise((r) => setTimeout(r, 600));
-    await withTimeout(commitFn(), 25_000, 'Upload timed out. Please try again.');
+    await new Promise((r) => setTimeout(r, 500));
+    await withTimeout(commitFn(), timeoutMs, timeoutMessage);
   }
 }
 
@@ -970,7 +974,11 @@ export async function uploadImageAsset(
       inlineDataUrl: compressed.dataUrl,
       createdAt: serverTimestamp(),
     });
-    await withTimeout(batch.commit(), 15_000, 'Photo upload timed out. Please try again.');
+    await commitBatchWithRetry(
+      () => batch.commit(),
+      15_000,
+      'Photo upload timed out. Please try again.'
+    );
     setCachedMedia(assetId, compressed.dataUrl);
     return assetId;
   } catch (error) {

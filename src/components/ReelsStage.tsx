@@ -337,7 +337,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
               type="button"
               whileTap={{ scale: 0.94 }}
               onClick={onOpenCreateReel}
-              className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/25 text-white text-xs font-semibold shadow-sm transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 h-10 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/25 text-white text-xs font-semibold shadow-sm transition-colors"
             >
               <Camera className="w-3.5 h-3.5" />
               <span>Create</span>
@@ -348,7 +348,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
         {/* Native Vertical Snap-Scroll Feed */}
         <div
           ref={mobileScrollRef}
-          className="h-full w-full overflow-y-scroll snap-y snap-mandatory no-scrollbar bg-black"
+          className="h-full w-full overflow-y-scroll snap-y snap-mandatory overscroll-y-contain no-scrollbar bg-black"
         >
           {reels.map((reel, idx) => {
             const isActive = idx === activeIndex;
@@ -379,7 +379,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
                     verticalReel
                     immersiveReel
                     isActive={isActive}
-                    soundControlClassName="top-3 right-[104px] z-30"
+                    soundControlClassName="top-3 right-[108px] z-30"
                     progressBarClassName="bottom-0 inset-x-0 z-30"
                     onDoubleTap={() => {
                       if (rReaction !== 'love') {
@@ -392,7 +392,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
                 )}
 
                 {/* Authentic Facebook Right Floating Action Column */}
-                <div className="absolute right-2.5 bottom-4 flex flex-col items-center gap-3.5 z-20">
+                <div className="absolute right-2.5 bottom-4 flex flex-col items-center gap-3 z-20">
                   {/* Like + Long-Press Reaction Picker */}
                   <div className="relative flex flex-col items-center">
                     <AnimatePresence>
@@ -401,7 +401,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
                           initial={{ opacity: 0, scale: 0.85, x: 10 }}
                           animate={{ opacity: 1, scale: 1, x: 0 }}
                           exit={{ opacity: 0, scale: 0.85, x: 10 }}
-                          className="absolute right-14 -top-1 bg-white border border-slate-200 rounded-full px-2 py-1.5 shadow-2xl flex items-center gap-1 z-40"
+                          className="absolute right-14 -top-1 max-w-[calc(100vw-74px)] overflow-x-auto no-scrollbar bg-white border border-slate-200 rounded-full px-1.5 py-1 shadow-2xl flex items-center gap-0.5 z-40"
                         >
                           {REACTION_OPTIONS.map((opt) => (
                             <motion.button
@@ -414,9 +414,9 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
                                 setMobilePickerPostId(null);
                                 void onReact(reel, rReaction === opt.id ? null : opt.id);
                               }}
-                              className="w-10 h-10 rounded-full flex items-center justify-center"
+                              className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
                             >
-                              <AppleEmoji emoji={opt.emoji} sizeClassName="w-7 h-7" eager />
+                              <AppleEmoji emoji={opt.emoji} sizeClassName="w-6 h-6" eager />
                             </motion.button>
                           ))}
                         </motion.div>
@@ -644,7 +644,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
                 exit={{ y: '100%' }}
                 transition={{ type: 'spring', stiffness: 360, damping: 32 }}
                 onClick={(e) => e.stopPropagation()}
-                className="w-full bg-[#242526] text-white rounded-t-3xl border-t border-white/10 p-4 pb-safe space-y-1.5"
+                className="w-full bg-[#242526] text-white rounded-t-3xl border-t border-white/10 p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-1.5"
               >
                 <div className="w-10 h-1 rounded-full bg-white/25 mx-auto mb-3" />
                 <button

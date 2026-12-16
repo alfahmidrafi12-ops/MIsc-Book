@@ -555,7 +555,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                   type="button"
                   onClick={() => setSubView('main')}
                   aria-label="Back to post composer"
-                  className="absolute left-3.5 w-9 h-9 rounded-full bg-[#E4E6EB] hover:bg-[#D8DADF] text-[#050505] flex items-center justify-center transition-colors"
+                  className="absolute left-3 w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-[#E4E6EB] hover:bg-[#D8DADF] text-[#050505] flex items-center justify-center transition-colors"
                 >
                   <ArrowLeft className="w-5 h-5" />
                 </button>
@@ -567,14 +567,14 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                 type="button"
                 onClick={handleRequestClose}
                 aria-label="Close create composer"
-                className="absolute right-3.5 w-9 h-9 rounded-full bg-[#E4E6EB] hover:bg-[#D8DADF] text-[#050505] flex items-center justify-center transition-colors"
+                className="absolute right-3 w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-[#E4E6EB] hover:bg-[#D8DADF] text-[#050505] flex items-center justify-center transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {subView === 'feeling' ? (
-              <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] overflow-y-auto space-y-2">
+              <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] overflow-y-auto overscroll-contain space-y-2">
                 {feeling && (
                   <button
                     type="button"
@@ -618,7 +618,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                 </div>
               </div>
             ) : subView === 'tag' ? (
-              <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] overflow-y-auto space-y-3">
+              <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] overflow-y-auto overscroll-contain space-y-3">
                 <div className="relative">
                   <Search className="w-4 h-4 text-[#65676B] absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
@@ -694,7 +694,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                 </button>
               </div>
             ) : subView === 'location' ? (
-              <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] overflow-y-auto space-y-3">
+              <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] overflow-y-auto overscroll-contain space-y-3">
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -761,7 +761,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                 onSubmit={handlePublish}
                 className="flex flex-col flex-1 min-h-0"
               >
-                <div className="px-4 pt-3.5 pb-3 overflow-y-auto space-y-3 flex-1 min-h-0">
+                <div className="px-4 pt-3.5 pb-3 overflow-y-auto overscroll-contain space-y-3 flex-1 min-h-0">
                   {/* Author Header Row (Facebook Identity + Context + Audience) */}
                   <div className="flex items-center gap-3">
                     <AssetImage

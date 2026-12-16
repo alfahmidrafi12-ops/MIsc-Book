@@ -325,11 +325,11 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
             animate={{ y: 0, opacity: 1, scale: 1 }}
             exit={{ y: 24, opacity: 0, scale: 0.97 }}
             transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-            className="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-2xl border border-[#E4E6EB] shadow-2xl flex flex-col max-h-[85vh]"
+            className="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-2xl border border-[#E4E6EB] shadow-2xl flex flex-col max-h-[90dvh] overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-10 h-1 rounded-full bg-[#CED0D4] mx-auto mt-2.5 sm:hidden shrink-0" />
-            <div className="px-5 py-3.5 sm:py-4 border-b border-[#E4E6EB] flex items-center justify-between gap-3">
+            <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-[#E4E6EB] flex items-center justify-between gap-3 shrink-0">
               <div className="min-w-0">
                 <h2 className="font-display text-base font-bold text-[#050505] truncate flex items-center gap-1">
                   <span className="truncate">{post.authorName}&apos;s Post</span>
@@ -358,13 +358,13 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label="Close comments"
-                className="w-9 h-9 rounded-full bg-[#E4E6EB] hover:bg-[#D8DADF] text-[#050505] flex items-center justify-center transition-colors shrink-0"
+                className="w-10 h-10 sm:w-9 sm:h-9 rounded-full bg-[#E4E6EB] hover:bg-[#D8DADF] text-[#050505] flex items-center justify-center transition-colors shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-3.5">
+            <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-3.5 space-y-3.5">
               {error && (
                 <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-[#E41E3F]">
                   {error}

@@ -19,6 +19,7 @@
   html {
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-x: none;
   }
 
   body {
@@ -26,12 +27,21 @@
     background-color: var(--campus-bg);
     color: var(--campus-ink);
     overflow-x: clip;
+    overscroll-behavior-x: none;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
   button, a, label {
     touch-action: manipulation;
+  }
+
+  @media (max-width: 767px) {
+    input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),
+    textarea,
+    select {
+      font-size: max(16px, 1em) !important;
+    }
   }
 
   h1, h2, h3, h4, .font-display {

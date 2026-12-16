@@ -292,7 +292,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                       whileTap={{ scale: 0.96 }}
                       disabled={isBusy}
                       onClick={() => runAction(req.id, () => onAcceptRequest(req))}
-                      className="h-10 sm:h-9 rounded-lg bg-[#1877F2] text-white text-xs sm:text-sm font-semibold hover:bg-[#166FE5] disabled:opacity-50 inline-flex items-center justify-center gap-1.5 transition-colors"
+                      className="h-11 sm:h-9 rounded-lg bg-[#1877F2] text-white text-xs sm:text-sm font-semibold hover:bg-[#166FE5] disabled:opacity-50 inline-flex items-center justify-center gap-1.5 transition-colors"
                     >
                       <Check className="w-4 h-4" />
                       Confirm
@@ -302,7 +302,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                       whileTap={{ scale: 0.96 }}
                       disabled={isBusy}
                       onClick={() => runAction(req.id, () => onRemoveFriendship(req.id))}
-                      className="h-10 sm:h-9 rounded-lg bg-[#E4E6EB] text-[#050505] text-xs sm:text-sm font-semibold hover:bg-[#D8DADF] disabled:opacity-50 inline-flex items-center justify-center gap-1.5 transition-colors"
+                      className="h-11 sm:h-9 rounded-lg bg-[#E4E6EB] text-[#050505] text-xs sm:text-sm font-semibold hover:bg-[#D8DADF] disabled:opacity-50 inline-flex items-center justify-center gap-1.5 transition-colors"
                     >
                       <X className="w-4 h-4" />
                       Delete
@@ -390,7 +390,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onMessageStudent(friend)}
-                        className="flex-1 sm:flex-initial h-9 px-3.5 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                        className="flex-1 sm:flex-initial h-11 sm:h-9 px-3.5 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
                       >
                         <MessageCircle className="w-3.5 h-3.5" />
                         <span>Message</span>
@@ -401,7 +401,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                         onClick={() => runAction(pairId, () => onRemoveFriendship(pairId))}
                         title="Unfriend"
                         aria-label="Unfriend"
-                        className="h-9 w-9 rounded-lg bg-[#E4E6EB] text-[#050505] hover:bg-rose-50 hover:text-rose-600 inline-flex items-center justify-center transition-colors shrink-0"
+                        className="h-11 w-11 sm:h-9 sm:w-9 rounded-lg bg-[#E4E6EB] text-[#050505] hover:bg-rose-50 hover:text-rose-600 inline-flex items-center justify-center transition-colors shrink-0"
                       >
                         <UserCheck className="w-4 h-4" />
                       </button>
@@ -557,7 +557,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                           whileTap={{ scale: 0.96 }}
                           disabled={isBusy}
                           onClick={() => runAction(pairId, () => onSendRequest(s.uid))}
-                          className="w-full h-9 rounded-lg bg-[#E7F3FF] text-[#1877F2] hover:bg-[#DBEAFE] text-[13.5px] font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
+                          className="w-full h-11 sm:h-9 rounded-lg bg-[#E7F3FF] text-[#1877F2] hover:bg-[#DBEAFE] text-[13.5px] font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
                         >
                           <UserPlus className="w-4 h-4" />
                           Add Friend
@@ -568,7 +568,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                             type="button"
                             whileTap={{ scale: 0.96 }}
                             onClick={() => onMessageStudent(s)}
-                            className="h-9 rounded-lg bg-[#1877F2] text-white hover:bg-[#166FE5] text-[13.5px] font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
+                            className="h-11 sm:h-9 rounded-lg bg-[#1877F2] text-white hover:bg-[#166FE5] text-[13.5px] font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
                           >
                             <MessageCircle className="w-4 h-4" />
                             Message
@@ -578,7 +578,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                             whileTap={{ scale: 0.96 }}
                             disabled={isBusy}
                             onClick={() => runAction(pairId, () => onRemoveFriendship(pairId))}
-                            className="h-10 sm:h-9 rounded-lg bg-[#E7F3FF] text-[#1877F2] hover:bg-rose-50 hover:text-rose-600 text-xs sm:text-sm font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
+                            className="h-11 sm:h-9 rounded-lg bg-[#E7F3FF] text-[#1877F2] hover:bg-rose-50 hover:text-rose-600 text-xs sm:text-sm font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
                           >
                             <UserCheck className="w-4 h-4" />
                             Friends
@@ -590,7 +590,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                           whileTap={{ scale: 0.96 }}
                           disabled={isBusy}
                           onClick={() => runAction(pairId, () => onRemoveFriendship(pairId))}
-                          className="w-full h-10 sm:h-9 rounded-lg bg-[#E4E6EB] text-[#050505] hover:bg-[#D8DADF] text-xs sm:text-sm font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
+                          className="w-full h-11 sm:h-9 rounded-lg bg-[#E4E6EB] text-[#050505] hover:bg-[#D8DADF] text-xs sm:text-sm font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
                         >
                           <UserMinus className="w-4 h-4" />
                           Cancel Request
@@ -601,7 +601,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                             type="button"
                             disabled={isBusy}
                             onClick={() => runAction(pairId, () => onAcceptRequest(friendship))}
-                            className="h-10 sm:h-9 rounded-lg bg-[#1877F2] text-white text-xs sm:text-sm font-semibold hover:bg-[#166FE5] transition-colors"
+                            className="h-11 sm:h-9 rounded-lg bg-[#1877F2] text-white text-xs sm:text-sm font-semibold hover:bg-[#166FE5] transition-colors"
                           >
                             Confirm
                           </button>
@@ -609,7 +609,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                             type="button"
                             disabled={isBusy}
                             onClick={() => runAction(pairId, () => onRemoveFriendship(pairId))}
-                            className="h-10 sm:h-9 rounded-lg bg-[#E4E6EB] text-[#050505] text-xs sm:text-sm font-semibold hover:bg-[#D8DADF] transition-colors"
+                            className="h-11 sm:h-9 rounded-lg bg-[#E4E6EB] text-[#050505] text-xs sm:text-sm font-semibold hover:bg-[#D8DADF] transition-colors"
                           >
                             Delete
                           </button>

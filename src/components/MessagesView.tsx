@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  AlertCircle,
   ArrowLeft,
   Ban,
   Check,
@@ -13,6 +14,7 @@ import {
   MessageCircle,
   MoreHorizontal,
   Palette,
+  RotateCcw,
   Search,
   Send,
   Smile,
@@ -44,7 +46,7 @@ import {
   subscribeChatMessages,
   toggleChatMessageReaction,
 } from '../lib/campusService';
-import { compressImageFile, uploadImageAsset } from '../lib/mediaPipeline';
+import { compressImageFile, generateSafeId, uploadImageAsset } from '../lib/mediaPipeline';
 import { getReadableErrorMessage } from '../lib/firebase';
 import {
   getPureEmojiCount,
@@ -64,11 +66,24 @@ interface PendingChatPhoto {
   fileName: string;
 }
 
+interface OptimisticChatMessage {
+  id: string;
+  chatId: string;
+  recipientUid: string;
+  text: string;
+  photo: PendingChatPhoto | null;
+  replyTo: ChatReplyRef | null;
+  createdAtMs: number;
+  status: 'sending' | 'sent' | 'failed';
+  error?: string;
+}
+
 interface MessagesViewProps {
   currentStudent: StudentProfile;
   students: StudentProfile[];
   friendships: Friendship[];
   threads: ChatThread[];
+  threadsLoaded?: boolean;
   onlineUids?: Set<string>;
   selectedFriendUid: string | null;
   onSelectFriendUid: (uid: string | null) => void;
@@ -87,6 +102,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   students,
   friendships,
   threads,
+  threadsLoaded = false,
   onlineUids,
   selectedFriendUid,
   onSelectFriendUid,
@@ -100,11 +116,11 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   const [search, setSearch] = useState('');
   const [threadFilter, setThreadFilter] = useState<'all' | 'unread'>('all');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [pendingMessages, setPendingMessages] = useState<OptimisticChatMessage[]>([]);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
   const [draft, setDraft] = useState('');
-  const [sending, setSending] = useState(false);
   const [busyRequestPairId, setBusyRequestPairId] = useState<string | null>(null);
 
   const [pendingPhoto, setPendingPhoto] = useState<PendingChatPhoto | null>(null);
@@ -131,7 +147,13 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   const holdTimerRef = useRef<number | null>(null);
   const pointerOriginRef = useRef<{ x: number; y: number } | null>(null);
   const longPressTriggeredRef = useRef(false);
-  const sendAttemptRef = useRef(0);
+  const threadsRef = useRef<ChatThread[]>(threads);
+  const threadsLoadedRef = useRef<boolean>(threadsLoaded);
+  const sendQueueByChatRef = useRef<Record<string, Promise<void>>>({});
+  const markedSeenIdsRef = useRef<Set<string>>(new Set());
+  const clearedThreadKeyRef = useRef<string>('');
+  threadsRef.current = threads;
+  threadsLoadedRef.current = threadsLoaded;
 
   const studentsByUid = useMemo(() => {
     const map: Record<string, StudentProfile> = {};
@@ -204,14 +226,14 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   );
 
   useEffect(() => {
-    sendAttemptRef.current += 1;
-    setSending(false);
     setEmojiOpen(false);
     setPendingPhoto(null);
     setReplyTarget(null);
     setActionMessage(null);
     setReactPickerMsgId(null);
     setInfoOpen(false);
+    markedSeenIdsRef.current.clear();
+    clearedThreadKeyRef.current = '';
   }, [activeFriend?.uid]);
 
   useEffect(() => {
@@ -269,18 +291,34 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   }, [activePairId, currentStudent.uid, retryKey]);
 
   const unseenIncoming = useMemo(
-    () => messages.filter((m) => m.recipientUid === currentStudent.uid && !m.seenAt),
+    () =>
+      messages.filter(
+        (m) =>
+          m.recipientUid === currentStudent.uid &&
+          !m.seenAt &&
+          !markedSeenIdsRef.current.has(m.id)
+      ),
     [messages, currentStudent.uid]
   );
 
   useEffect(() => {
     if (!activeFriend) return;
-    const needsClear =
-      Boolean(activeThread) &&
-      activeThread!.unreadByUid === currentStudent.uid &&
-      (activeThread!.unreadCount || 0) > 0;
+    const threadClearKey =
+      activeThread &&
+      activeThread.unreadByUid === currentStudent.uid &&
+      (activeThread.unreadCount || 0) > 0
+        ? `${activeThread.id}:${activeThread.lastMessageId}:${activeThread.unreadCount}`
+        : '';
+    const needsClear = Boolean(threadClearKey) && clearedThreadKeyRef.current !== threadClearKey;
+
     if (needsClear || unseenIncoming.length > 0) {
-      void markChatThreadRead(currentStudent.uid, activeThread, unseenIncoming);
+      if (threadClearKey) clearedThreadKeyRef.current = threadClearKey;
+      unseenIncoming.forEach((m) => markedSeenIdsRef.current.add(m.id));
+      void markChatThreadRead(
+        currentStudent.uid,
+        needsClear ? activeThread : undefined,
+        unseenIncoming
+      );
     }
   }, [activeFriend, activeThread, currentStudent.uid, unseenIncoming]);
 
@@ -291,6 +329,24 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
       ),
     [messages, currentStudent.uid]
   );
+
+  // Drop settled optimistic items as soon as Firestore snapshot includes them
+  useEffect(() => {
+    if (messages.length === 0) return;
+    const syncedIds = new Set(messages.map((m) => m.id));
+    setPendingMessages((prev) => {
+      const next = prev.filter((p) => !syncedIds.has(p.id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [messages]);
+
+  const activePendingMessages = useMemo(() => {
+    if (!activePairId) return [];
+    const syncedIds = new Set(messages.map((m) => m.id));
+    return pendingMessages.filter(
+      (p) => p.chatId === activePairId && !syncedIds.has(p.id)
+    );
+  }, [pendingMessages, activePairId, messages]);
 
   const sharedMediaMessages = useMemo(
     () =>
@@ -338,8 +394,8 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   }, [messages, visibleMessages, activeFriend, activeThread, currentStudent.uid]);
 
   useEffect(() => {
-    scrollAnchorRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [visibleMessages.length, activeFriend?.uid]);
+    scrollAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [visibleMessages.length, activePendingMessages.length, activeFriend?.uid]);
 
   const handlePickPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -397,49 +453,98 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
     };
   };
 
-  const handleSendText = async (overrideText?: string) => {
-    if (!activeFriend || sending || preparingPhoto) return;
+  const dispatchOptimisticMessage = (item: OptimisticChatMessage) => {
+    const prevChain = sendQueueByChatRef.current[item.chatId] || Promise.resolve();
+    const nextChain = prevChain
+      .catch(() => {})
+      .then(async () => {
+        try {
+          let mediaAssetId = '';
+          if (item.photo) {
+            mediaAssetId = await uploadImageAsset(currentStudent.uid, 'photo', {
+              dataUrl: item.photo.dataUrl,
+              mimeType: item.photo.mimeType,
+            });
+          }
+
+          const latestThread = threadsRef.current.find((t) => t.id === item.chatId);
+          const threadKnownMissing =
+            !latestThread &&
+            threadsLoadedRef.current &&
+            threadsRef.current.length < 40;
+
+          await sendDirectMessage(
+            currentStudent,
+            item.recipientUid,
+            item.text,
+            mediaAssetId,
+            item.replyTo,
+            latestThread,
+            {
+              presetMessageId: item.id,
+              threadKnownMissing,
+            }
+          );
+
+          setPendingMessages((prev) =>
+            prev.map((p) => (p.id === item.id ? { ...p, status: 'sent', error: undefined } : p))
+          );
+        } catch (err) {
+          const readable = getReadableErrorMessage(err, 'Could not send message.');
+          setPendingMessages((prev) =>
+            prev.map((p) =>
+              p.id === item.id ? { ...p, status: 'failed', error: readable } : p
+            )
+          );
+          onToast(readable);
+        }
+      });
+    sendQueueByChatRef.current[item.chatId] = nextChain;
+  };
+
+  const handleSendText = (overrideText?: string) => {
+    if (!activeFriend || !activePairId || preparingPhoto) return;
     const content = (overrideText ?? draft).trim();
     const attached = overrideText ? null : pendingPhoto;
     if (!content && !attached) return;
 
-    const targetUid = activeFriend.uid;
-    const targetThread = activeThread;
-    const myAttempt = ++sendAttemptRef.current;
     const replyPayload = overrideText ? null : buildReplyRef(replyTarget);
-    setSending(true);
-    setEmojiOpen(false);
-    try {
-      let mediaAssetId = '';
-      if (attached) {
-        mediaAssetId = await uploadImageAsset(currentStudent.uid, 'photo', {
-          dataUrl: attached.dataUrl,
-          mimeType: attached.mimeType,
-        });
-      }
-      if (sendAttemptRef.current !== myAttempt) return;
-      await sendDirectMessage(
-        currentStudent,
-        targetUid,
-        content,
-        mediaAssetId,
-        replyPayload,
-        targetThread
-      );
-      if (sendAttemptRef.current !== myAttempt) return;
-      if (!overrideText) {
-        setDraft('');
-        setPendingPhoto(null);
-        setReplyTarget(null);
-      }
-    } catch (err) {
-      if (sendAttemptRef.current !== myAttempt) return;
-      onToast(getReadableErrorMessage(err, 'Could not send message.'));
-    } finally {
-      if (sendAttemptRef.current === myAttempt) {
-        setSending(false);
-      }
+    const optimisticItem: OptimisticChatMessage = {
+      id: generateSafeId('msg'),
+      chatId: activePairId,
+      recipientUid: activeFriend.uid,
+      text: content,
+      photo: attached,
+      replyTo: replyPayload,
+      createdAtMs: Date.now(),
+      status: 'sending',
+    };
+
+    if (!overrideText) {
+      setDraft('');
+      setPendingPhoto(null);
+      setReplyTarget(null);
     }
+    setEmojiOpen(false);
+    setPendingMessages((prev) => [...prev, optimisticItem]);
+    dispatchOptimisticMessage(optimisticItem);
+  };
+
+  const handleRetryPending = (pending: OptimisticChatMessage) => {
+    if (pending.status === 'sending') return;
+    const retryItem: OptimisticChatMessage = {
+      ...pending,
+      status: 'sending',
+      error: undefined,
+    };
+    setPendingMessages((prev) =>
+      prev.map((p) => (p.id === pending.id ? retryItem : p))
+    );
+    dispatchOptimisticMessage(retryItem);
+  };
+
+  const handleDismissPending = (pendingId: string) => {
+    setPendingMessages((prev) => prev.filter((p) => p.id !== pendingId));
   };
 
   const clearHoldTimer = () => {
@@ -643,7 +748,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-2 space-y-1">
+          <div className="flex-1 overflow-y-auto overscroll-contain p-2 space-y-1">
             {/* Messenger Active Online Friends Strip (Strictly real onlineUids) */}
             {onlineUids && acceptedFriends.some((f) => onlineUids.has(f.uid)) && !search.trim() && (
               <div className="px-1.5 pt-1 pb-2.5 flex items-center gap-3 overflow-x-auto no-scrollbar border-b border-[#F0F2F5] mb-1">
@@ -886,13 +991,13 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
           ) : (
             <>
               {/* Conversation Header */}
-              <header className="px-3 sm:px-4 py-3 border-b border-[#E4E6EB] flex items-center justify-between gap-3 shrink-0 bg-white">
-                <div className="flex items-center gap-2.5 min-w-0">
+              <header className="px-2.5 sm:px-4 py-2.5 sm:py-3 border-b border-[#E4E6EB] flex items-center justify-between gap-2 sm:gap-3 shrink-0 bg-white">
+                <div className="flex items-center gap-2 min-w-0">
                   <button
                     type="button"
                     onClick={() => onSelectFriendUid(null)}
                     aria-label="Back to chats"
-                    className="md:hidden w-10 h-10 rounded-full hover:bg-[#F0F2F5] flex items-center justify-center text-[#050505] shrink-0"
+                    className="md:hidden w-11 h-11 rounded-full hover:bg-[#F0F2F5] flex items-center justify-center text-[#050505] shrink-0"
                   >
                     <ArrowLeft className="w-5 h-5" />
                   </button>
@@ -936,7 +1041,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                     onClick={() => setInfoOpen((v) => !v)}
                     aria-label="Conversation info and themes"
                     title="Chat theme & shared photos"
-                    className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
+                    className={`w-11 h-11 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-colors ${
                       infoOpen
                         ? activeTheme.tintClass
                         : 'bg-[#F0F2F5] hover:bg-[#E4E6EB] text-[#050505]'
@@ -964,7 +1069,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                     transition={{ duration: 0.16 }}
                     className="border-b border-[#E4E6EB] bg-[#F7F8FA] overflow-hidden shrink-0"
                   >
-                    <div className="p-3.5 sm:px-5 space-y-3.5 max-h-[45vh] overflow-y-auto">
+                    <div className="p-3.5 sm:px-5 space-y-3.5 max-h-[48dvh] overflow-y-auto overscroll-contain">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
                           <AssetImage
@@ -1060,7 +1165,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
               </AnimatePresence>
 
               {/* Message Feed */}
-              <div className="flex-1 overflow-y-auto px-3 sm:px-5 py-4 space-y-1.5 bg-[#F0F2F5]/35">
+              <div className="flex-1 overflow-y-auto overscroll-contain px-3 sm:px-5 py-4 space-y-1.5 bg-[#F0F2F5]/35">
                 {loadingMessages ? (
                   <div className="h-full flex items-center justify-center gap-2 text-xs text-[#65676B]">
                     <Loader2 className="w-4 h-4 animate-spin text-[#1877F2]" />
@@ -1080,7 +1185,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                       Try Again
                     </button>
                   </div>
-                ) : visibleMessages.length === 0 ? (
+                ) : visibleMessages.length === 0 && activePendingMessages.length === 0 ? (
                   <div className="h-full flex flex-col items-center justify-center text-center py-8 space-y-3.5">
                     <AssetImage
                       src={activeFriend.avatarUrl}
@@ -1100,9 +1205,8 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                         <button
                           key={starter}
                           type="button"
-                          disabled={sending}
-                          onClick={() => void handleSendText(starter)}
-                          className="px-3.5 min-h-[40px] py-2 rounded-full bg-white hover:bg-[#E7F3FF] border border-[#E4E6EB] hover:border-[#1877F2]/35 text-[#050505] hover:text-[#1877F2] text-xs font-semibold transition-colors disabled:opacity-50 shadow-2xs inline-flex items-center gap-1"
+                          onClick={() => handleSendText(starter)}
+                          className="px-3.5 min-h-[40px] py-2 rounded-full bg-white hover:bg-[#E7F3FF] border border-[#E4E6EB] hover:border-[#1877F2]/35 text-[#050505] hover:text-[#1877F2] text-xs font-semibold transition-colors shadow-2xs inline-flex items-center gap-1"
                         >
                           <AppleEmojiText text={starter} />
                         </button>
@@ -1110,7 +1214,8 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                     </div>
                   </div>
                 ) : (
-                  visibleMessages.map((msg, idx) => {
+                  <>
+                    {visibleMessages.map((msg, idx) => {
                     const isMine = msg.senderUid === currentStudent.uid;
                     const prevMsg = idx > 0 ? visibleMessages[idx - 1] : null;
                     const nextMsg = idx < visibleMessages.length - 1 ? visibleMessages[idx + 1] : null;
@@ -1411,7 +1516,132 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                         )}
                       </motion.div>
                     );
-                  })
+                  })}
+
+                    {/* Optimistic Outgoing Messages (Instant send feedback + retry on failure) */}
+                    {activePendingMessages.map((pending) => {
+                      const hasPhoto = Boolean(pending.photo);
+                      const hasText = Boolean(pending.text);
+                      const pureEmojiCount =
+                        hasText && !hasPhoto && !pending.replyTo
+                          ? getPureEmojiCount(pending.text)
+                          : 0;
+                      const isJumboEmoji = pureEmojiCount >= 1 && pureEmojiCount <= 3;
+                      const isFailed = pending.status === 'failed';
+                      const isSending = pending.status === 'sending';
+
+                      return (
+                        <motion.div
+                          key={pending.id}
+                          initial={{ opacity: 0, y: 4 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ duration: 0.14 }}
+                          className="flex flex-col items-end pt-1"
+                        >
+                          <div className="relative max-w-[82%] sm:max-w-[72%]">
+                            <div
+                              className={`overflow-hidden transition-all ${
+                                isFailed ? 'ring-2 ring-[#E41E3F]/75 ring-offset-1' : ''
+                              } ${isSending ? 'opacity-80' : ''} ${
+                                isJumboEmoji
+                                  ? 'px-1 py-0.5 bg-transparent'
+                                  : `${hasPhoto || pending.replyTo ? 'p-1.5 space-y-1.5' : 'px-3.5 py-2'} text-sm leading-relaxed break-words shadow-2xs ${activeTheme.bubbleClass} rounded-tr-2xl rounded-br-md rounded-l-2xl`
+                              }`}
+                            >
+                              {pending.replyTo && (
+                                <div className="w-full text-left px-2.5 py-1.5 rounded-xl border-l-[3px] bg-white/15 border-white/85 text-white/95">
+                                  <p className="text-[10px] font-bold truncate text-white/90">
+                                    {pending.replyTo.senderUid === currentStudent.uid
+                                      ? 'You'
+                                      : pending.replyTo.senderName}
+                                  </p>
+                                  <p className="text-[11px] truncate text-white/85">
+                                    {pending.replyTo.text ? (
+                                      <AppleEmojiText text={pending.replyTo.text} />
+                                    ) : pending.replyTo.hasPhoto ? (
+                                      'Photo'
+                                    ) : (
+                                      'Message'
+                                    )}
+                                  </p>
+                                </div>
+                              )}
+                              {pending.photo && (
+                                <div className="w-56 sm:w-64 max-w-full rounded-xl overflow-hidden bg-black/5">
+                                  <img
+                                    src={pending.photo.dataUrl}
+                                    alt="Sending photo"
+                                    className="w-full max-h-72 object-cover"
+                                  />
+                                </div>
+                              )}
+                              {hasText &&
+                                (isJumboEmoji ? (
+                                  <div className="flex items-center gap-1 py-0.5">
+                                    {tokenizeAppleEmojiText(pending.text.trim())
+                                      .filter((t) => t.type === 'emoji')
+                                      .map((t, i) => (
+                                        <AppleEmoji
+                                          key={`${pending.id}-je-${i}`}
+                                          emoji={t.value}
+                                          sizeClassName={
+                                            pureEmojiCount === 1
+                                              ? 'w-12 h-12 sm:w-14 sm:h-14'
+                                              : 'w-9 h-9 sm:w-10 sm:h-10'
+                                          }
+                                          eager
+                                        />
+                                      ))}
+                                  </div>
+                                ) : (
+                                  <p className={hasPhoto || pending.replyTo ? 'px-2 pb-1' : ''}>
+                                    <AppleEmojiText text={pending.text} />
+                                  </p>
+                                ))}
+                            </div>
+                          </div>
+
+                          {isFailed ? (
+                            <div className="flex items-center flex-wrap justify-end gap-2 mt-1 px-1 text-[11px] text-[#E41E3F]">
+                              <span className="inline-flex items-center gap-1 font-medium">
+                                <AlertCircle className="w-3 h-3 shrink-0" />
+                                <span>Not sent</span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleRetryPending(pending)}
+                                className="inline-flex items-center gap-1 font-bold text-[#1877F2] hover:underline"
+                              >
+                                <RotateCcw className="w-3 h-3" />
+                                Retry
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDismissPending(pending.id)}
+                                className="font-medium text-[#65676B] hover:text-[#050505]"
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1 mt-1 px-1 text-[10px] text-[#65676B]">
+                              {isSending ? (
+                                <>
+                                  <Loader2 className="w-3 h-3 animate-spin text-[#1877F2]" />
+                                  <span>Sending...</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Check className="w-3 h-3" />
+                                  <span>Sent</span>
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </motion.div>
+                      );
+                    })}
+                  </>
                 )}
                 <div ref={scrollAnchorRef} />
               </div>
@@ -1515,11 +1745,11 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
 
                 <form
                   onSubmit={handleFormSubmit}
-                  className="p-2 sm:p-3 flex items-center gap-1 sm:gap-2"
+                  className="p-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] md:p-3 flex items-center gap-1 sm:gap-2"
                 >
                   <button
                     type="button"
-                    disabled={sending || preparingPhoto}
+                    disabled={preparingPhoto}
                     onClick={() => photoInputRef.current?.click()}
                     aria-label="Send photo in chat"
                     title="Send photo"
@@ -1530,6 +1760,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
 
                   <button
                     type="button"
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => setEmojiOpen((prev) => !prev)}
                     aria-label="Open iOS emojis"
                     title="iOS Emojis"
@@ -1569,34 +1800,28 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                   {draft.trim() || pendingPhoto ? (
                     <motion.button
                       type="submit"
+                      onMouseDown={(e) => e.preventDefault()}
                       whileTap={{ scale: 0.94 }}
-                      disabled={sending || preparingPhoto}
+                      disabled={preparingPhoto}
                       aria-label="Send message"
                       style={{ backgroundColor: activeTheme.accentHex }}
                       className="w-11 h-11 rounded-full text-white flex items-center justify-center disabled:opacity-45 transition-opacity hover:opacity-95 shrink-0"
                     >
-                      {sending ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <Send className="w-4 h-4" />
-                      )}
+                      <Send className="w-4 h-4" />
                     </motion.button>
                   ) : (
                     <motion.button
                       type="button"
+                      onMouseDown={(e) => e.preventDefault()}
                       whileTap={{ scale: 0.9 }}
-                      disabled={sending || preparingPhoto}
-                      onClick={() => void handleSendText('👍')}
+                      disabled={preparingPhoto}
+                      onClick={() => handleSendText('👍')}
                       aria-label="Send quick thumbs up"
                       title="Send Like"
                       style={{ color: activeTheme.accentHex }}
                       className="w-11 h-11 rounded-full hover:bg-[#F0F2F5] flex items-center justify-center disabled:opacity-45 transition-colors shrink-0"
                     >
-                      {sending ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <ThumbsUp className="w-5 h-5 fill-current" />
-                      )}
+                      <ThumbsUp className="w-5 h-5 fill-current" />
                     </motion.button>
                   )}
                 </form>
