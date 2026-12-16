@@ -88,6 +88,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const wasOpenRef = useRef(false);
+  const attemptIdRef = useRef(0);
 
   const clearPhotoState = () => {
     setPhotoPreview((prev) => {
@@ -110,6 +111,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
   };
 
   const resetForm = () => {
+    attemptIdRef.current += 1;
     clearPhotoState();
     clearVideoState();
     setCaption('');
@@ -126,14 +128,13 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
       resetForm();
       setKind(initialKind === 'icon' ? 'text' : initialKind);
       setFeelingPickerOpen(initialOpenFeeling);
-    } else if (!open && wasOpenRef.current && !submitting) {
+    } else if (!open && wasOpenRef.current) {
       resetForm();
     }
     wasOpenRef.current = open;
   }, [open, initialKind, initialOpenFeeling]);
 
   const handleRequestClose = () => {
-    if (submitting) return;
     resetForm();
     onClose();
   };
@@ -153,7 +154,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
     setPhotoReady(false);
 
     // Pre-compress immediately in background so clicking Post is instant
-    const task = compressImageFile(file, { maxDim: 960, quality: 0.76 }).then((res) => {
+    const task = compressImageFile(file, { maxDim: 860, quality: 0.74 }).then((res) => {
       setPhotoReady(true);
       return res;
     });
@@ -201,6 +202,8 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
 
   const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
+    const myAttempt = ++attemptIdRef.current;
     setError(null);
     setSubmitting(true);
 
@@ -210,7 +213,8 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
           throw new Error('Please choose a photo to upload.');
         }
         const compressed = await (photoCompressionRef.current ||
-          compressImageFile(photoFile, { maxDim: 960, quality: 0.76 }));
+          compressImageFile(photoFile, { maxDim: 860, quality: 0.74 }));
+        if (attemptIdRef.current !== myAttempt) return;
         await createCampusPost(student, {
           kind: 'photo',
           caption,
@@ -222,6 +226,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
           },
           videoSourceType: 'none',
         });
+        if (attemptIdRef.current !== myAttempt) return;
         onPublished('Photo posted to your feed.');
       } else if (kind === 'reel') {
         if (videoMode === 'upload') {
@@ -230,8 +235,9 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
           }
           setUploadProgress(2);
           const result = await uploadCampusReelVideo(student.uid, videoFile, (pct) => {
-            setUploadProgress(pct);
+            if (attemptIdRef.current === myAttempt) setUploadProgress(pct);
           });
+          if (attemptIdRef.current !== myAttempt) return;
           if (result.mode === 'server') {
             await createCampusPost(student, {
               kind: 'reel',
@@ -249,6 +255,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
               videoSourceType: 'upload',
             });
           }
+          if (attemptIdRef.current !== myAttempt) return;
           setUploadProgress(null);
         } else {
           const parsed = parseVideoUrl(externalVideoUrl);
@@ -264,6 +271,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
             videoSourceType: sourceType,
           });
         }
+        if (attemptIdRef.current !== myAttempt) return;
         onPublished('Reel shared to the feed.');
       } else if (kind === 'story') {
         if (storyMediaMode === 'photo') {
@@ -271,7 +279,8 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
             throw new Error('Please choose a photo for your story.');
           }
           const compressed = await (photoCompressionRef.current ||
-            compressImageFile(photoFile, { maxDim: 960, quality: 0.76 }));
+            compressImageFile(photoFile, { maxDim: 860, quality: 0.74 }));
+          if (attemptIdRef.current !== myAttempt) return;
           await createCampusPost(student, {
             kind: 'story',
             caption,
@@ -290,8 +299,9 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
             }
             setUploadProgress(2);
             const result = await uploadCampusReelVideo(student.uid, videoFile, (pct) => {
-              setUploadProgress(pct);
+              if (attemptIdRef.current === myAttempt) setUploadProgress(pct);
             });
+            if (attemptIdRef.current !== myAttempt) return;
             if (result.mode === 'server') {
               await createCampusPost(student, {
                 kind: 'story',
@@ -309,6 +319,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                 videoSourceType: 'upload',
               });
             }
+            if (attemptIdRef.current !== myAttempt) return;
             setUploadProgress(null);
           } else {
             const parsed = parseVideoUrl(externalVideoUrl);
@@ -335,6 +346,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
             videoSourceType: 'none',
           });
         }
+        if (attemptIdRef.current !== myAttempt) return;
         onPublished('Story shared! Visible in Stories for 24 hours.');
       } else {
         if (!caption.trim() && !feeling) {
@@ -346,16 +358,20 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
           feeling,
           videoSourceType: 'none',
         });
+        if (attemptIdRef.current !== myAttempt) return;
         onPublished('Post published.');
       }
 
       resetForm();
       onClose();
     } catch (err) {
+      if (attemptIdRef.current !== myAttempt) return;
       setUploadProgress(null);
       setError(getReadableErrorMessage(err, 'Unable to publish right now.'));
     } finally {
-      setSubmitting(false);
+      if (attemptIdRef.current === myAttempt) {
+        setSubmitting(false);
+      }
     }
   };
 
@@ -434,9 +450,8 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
               <button
                 type="button"
                 onClick={handleRequestClose}
-                disabled={submitting}
                 aria-label="Close create composer"
-                className="absolute right-3.5 w-9 h-9 rounded-full bg-[#E4E6EB] hover:bg-[#D8DADF] disabled:opacity-40 text-[#050505] flex items-center justify-center transition-colors"
+                className="absolute right-3.5 w-9 h-9 rounded-full bg-[#E4E6EB] hover:bg-[#D8DADF] text-[#050505] flex items-center justify-center transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>

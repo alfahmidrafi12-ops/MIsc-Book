@@ -6,8 +6,7 @@ import {
   getDocFromServer,
   getFirestore,
   initializeFirestore,
-  persistentLocalCache,
-  persistentMultipleTabManager,
+  memoryLocalCache,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
@@ -18,9 +17,8 @@ function createFirestoreInstance(): Firestore {
     return initializeFirestore(
       app,
       {
-        localCache: persistentLocalCache({
-          tabManager: persistentMultipleTabManager(),
-        }),
+        localCache: memoryLocalCache(),
+        experimentalForceLongPolling: true,
       },
       firebaseConfig.firestoreDatabaseId
     );
@@ -86,6 +84,29 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+export async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs = 15_000,
+  timeoutMessage = 'Request timed out — please check your connection and try again.'
+): Promise<T> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new Error('You appear to be offline. Reconnect to the internet and try again.');
+  }
+  let timer: number | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = window.setTimeout(() => reject(new Error(timeoutMessage)), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+    }
+  }
+}
+
 export function getReadableErrorMessage(
   error: unknown,
   fallback = 'Something went wrong. Please try again.'
@@ -118,6 +139,9 @@ export function getReadableErrorMessage(
     if (path.includes('/saved/')) {
       return 'Could not save this post right now. Please refresh and try again.';
     }
+    if (path.startsWith('chats/')) {
+      return 'You can only message accepted friends. Send or accept a friend request first.';
+    }
     if (path.startsWith('posts')) {
       return 'Could not publish this post. Make sure your student profile is complete and all fields are within limits.';
     }
@@ -127,8 +151,11 @@ export function getReadableErrorMessage(
     return 'Permission denied for this action. Please sign out and sign back in if the problem continues.';
   }
   if (
+    lower.includes('timed out') ||
+    lower.includes('timeout') ||
     lower.includes('unavailable') ||
     lower.includes('client is offline') ||
+    lower.includes('appear to be offline') ||
     lower.includes('network') ||
     lower.includes('failed to get document')
   ) {
@@ -142,11 +169,13 @@ export function getReadableErrorMessage(
 }
 
 export async function testConnection(): Promise<void> {
+  if (!auth.currentUser) return;
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
+    await withTimeout(getDocFromServer(doc(db, 'test', 'connection')), 8_000);
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
       console.error('Please check your Firebase configuration.');
     }
   }
 }
+

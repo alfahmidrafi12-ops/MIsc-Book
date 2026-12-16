@@ -18,7 +18,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { auth, getReadableErrorMessage } from './lib/firebase';
+import { auth, getReadableErrorMessage, withTimeout } from './lib/firebase';
 import {
   acceptFriendRequest,
   checkIsFirestoreAdmin,
@@ -719,7 +719,7 @@ function CampusWorkspace() {
       );
       if (p.externalVideoUrl?.startsWith('/api/videos/') && adminToken) {
         try {
-          const idToken = await user?.getIdToken();
+          const idToken = user ? await withTimeout(user.getIdToken(), 8_000, 'Token timeout') : null;
           if (idToken) {
             const videoId = p.externalVideoUrl.replace('/api/videos/', '');
             await fetch(`/api/admin/videos/${encodeURIComponent(videoId)}`, {
@@ -1072,6 +1072,10 @@ function CampusWorkspace() {
                 <div className="pt-2">
                   <PWAInstallButton variant="card" />
                 </div>
+
+                <p className="px-3 pt-2 text-[11px] text-[#65676B] leading-relaxed">
+                  MISC Students Book · Campus Social · 2026
+                </p>
               </aside>
 
               {/* Facebook Center Feed Stream */}
@@ -1247,18 +1251,8 @@ function CampusWorkspace() {
                   </div>
                 )}
 
-                <StoriesStrip
-                  student={student}
-                  posts={livePosts}
-                  verifiedUids={verifiedUids}
-                  onCreateStoryOrReel={() => handleOpenCreate('story')}
-                  onSelectStoryIndex={(idx, items) =>
-                    setStoryViewer({ stories: items, index: idx })
-                  }
-                />
-
-                {/* Facebook "What's on your mind?" Composer Card */}
-                <div className="fb-feed-card p-3.5 sm:p-4 space-y-3">
+                {/* Facebook "What's on your mind?" Composer Card (Above Stories like native Facebook) */}
+                <div className="fb-feed-card p-3 sm:px-4 sm:py-3 space-y-2.5">
                   <div className="flex items-center gap-2.5">
                     <button
                       type="button"
@@ -1268,14 +1262,14 @@ function CampusWorkspace() {
                       <AssetImage
                         src={student.avatarUrl}
                         alt={student.fullName}
-                        className="w-10 h-10 rounded-full object-cover border border-slate-200"
+                        className="w-10 h-10 rounded-full object-cover border border-[#E4E6EB]"
                       />
                     </button>
                     <motion.button
                       type="button"
                       whileTap={{ scale: 0.99 }}
                       onClick={() => handleOpenCreate('text')}
-                      className="flex-1 text-left px-4 h-11 sm:h-10 rounded-full bg-[#F0F2F5] hover:bg-slate-200/80 text-sm text-slate-500 transition-colors truncate"
+                      className="flex-1 text-left px-4 h-10 rounded-full bg-[#F0F2F5] hover:bg-[#E4E6EB] text-[15px] text-[#65676B] transition-colors truncate"
                     >
                       What&apos;s on your mind, {student.fullName.split(' ')[0]}?
                     </motion.button>
@@ -1286,33 +1280,43 @@ function CampusWorkspace() {
                       type="button"
                       whileTap={{ scale: 0.96 }}
                       onClick={() => handleOpenCreate('photo')}
-                      className="min-h-[44px] rounded-xl hover:bg-[#F0F2F5] text-xs sm:text-sm font-semibold text-[#65676B] hover:text-[#050505] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap"
+                      className="min-h-[40px] rounded-lg hover:bg-[#F0F2F5] text-[13px] sm:text-sm font-semibold text-[#65676B] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap"
                     >
-                      <Camera className="w-[18px] h-[18px] text-[#45BD62] shrink-0" />
+                      <Camera className="w-5 h-5 text-[#45BD62] shrink-0" />
                       <span>Photo</span>
                     </motion.button>
                     <motion.button
                       type="button"
                       whileTap={{ scale: 0.96 }}
                       onClick={() => handleOpenCreate('reel')}
-                      className="min-h-[44px] rounded-xl hover:bg-[#F0F2F5] text-xs sm:text-sm font-semibold text-[#65676B] hover:text-[#050505] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap"
+                      className="min-h-[40px] rounded-lg hover:bg-[#F0F2F5] text-[13px] sm:text-sm font-semibold text-[#65676B] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap"
                     >
-                      <Clapperboard className="w-[18px] h-[18px] text-[#F3425F] shrink-0" />
+                      <Clapperboard className="w-5 h-5 text-[#F3425F] shrink-0" />
                       <span className="sm:hidden">Reel</span>
-                      <span className="hidden sm:inline">Reel / Video</span>
+                      <span className="hidden sm:inline">Reel / video</span>
                     </motion.button>
                     <motion.button
                       type="button"
                       whileTap={{ scale: 0.96 }}
                       onClick={() => handleOpenCreate('text', { openFeeling: true })}
-                      className="min-h-[44px] rounded-xl hover:bg-[#F0F2F5] text-xs sm:text-sm font-semibold text-[#65676B] hover:text-[#050505] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap"
+                      className="min-h-[40px] rounded-lg hover:bg-[#F0F2F5] text-[13px] sm:text-sm font-semibold text-[#65676B] inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap"
                     >
-                      <Smile className="w-[18px] h-[18px] text-[#F7B928] shrink-0" />
+                      <Smile className="w-5 h-5 text-[#F7B928] shrink-0" />
                       <span className="sm:hidden">Feeling</span>
-                      <span className="hidden sm:inline">Feeling / activity</span>
+                      <span className="hidden sm:inline">Feeling/activity</span>
                     </motion.button>
                   </div>
                 </div>
+
+                <StoriesStrip
+                  student={student}
+                  posts={livePosts}
+                  verifiedUids={verifiedUids}
+                  onCreateStoryOrReel={() => handleOpenCreate('story')}
+                  onSelectStoryIndex={(idx, items) =>
+                    setStoryViewer({ stories: items, index: idx })
+                  }
+                />
 
                 {/* Animated Feed Filter Switcher + Mobile Saved Shortcut */}
                 <div className="flex items-center justify-between gap-2 px-2.5 sm:px-0 py-0.5">
@@ -1604,15 +1608,15 @@ function CampusWorkspace() {
                   </div>
                 )}
 
-                <div className="fb-card p-4 space-y-2">
-                  <div className="flex items-center justify-between pb-1">
-                    <h2 className="font-display text-sm font-bold text-[#050505]">Classmates</h2>
+                <div className="fb-card p-3.5 space-y-2">
+                  <div className="flex items-center justify-between px-1 pb-1">
+                    <h2 className="font-display text-[15px] font-semibold text-[#65676B]">Contacts</h2>
                     <button
                       type="button"
                       onClick={() => setActiveTab('friends')}
                       className="text-xs font-semibold text-[#1877F2] hover:underline"
                     >
-                      See All
+                      See all
                     </button>
                   </div>
                   <div className="space-y-1">

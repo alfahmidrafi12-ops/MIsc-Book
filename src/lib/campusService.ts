@@ -13,7 +13,14 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { signInWithPopup, signOut, User } from 'firebase/auth';
-import { auth, db, googleProvider, handleFirestoreError, OperationType } from './firebase';
+import {
+  auth,
+  db,
+  googleProvider,
+  handleFirestoreError,
+  OperationType,
+  withTimeout,
+} from './firebase';
 import {
   AdminUserRecord,
   AnnouncementPriority,
@@ -132,7 +139,7 @@ async function isUsernameTaken(username: string, excludeUid?: string): Promise<b
       where('username', '==', username),
       limit(3)
     );
-    const snap = await getDocs(q);
+    const snap = await withTimeout(getDocs(q), 5_000, 'Username check timed out.');
     return snap.docs.some((d) => d.id !== excludeUid);
   } catch {
     return false;
@@ -219,7 +226,7 @@ export async function createStudentOnboarding(
       createdAt: serverTimestamp(),
     });
 
-    await batch.commit();
+    await withTimeout(batch.commit(), 15_000, 'Creating profile timed out. Please try again.');
 
     const created = await fetchStudentProfile(user.uid);
     if (!created) throw new Error('Unable to load created student profile.');
@@ -297,7 +304,7 @@ export async function updateStudentProfile(
       coverUrl: safeCoverUrl,
       updatedAt: serverTimestamp(),
     });
-    await batch.commit();
+    await withTimeout(batch.commit(), 15_000, 'Saving profile timed out. Please try again.');
 
     return {
       ...current,
@@ -475,7 +482,11 @@ export async function createCampusPost(
       updatedAt: serverTimestamp(),
     });
 
-    await batch.commit();
+    await withTimeout(
+      batch.commit(),
+      payload.inlineImageAsset ? 16_000 : 12_000,
+      'Publishing timed out — please check your internet connection and try again.'
+    );
 
     // Update profile postsCount asynchronously so profile counter quirks never block posting
     if (payload.kind !== 'story') {
@@ -507,7 +518,7 @@ export async function updatePostCaption(postId: string, caption: string): Promis
       caption: caption.trim().slice(0, SCHEMA_LIMITS.captionMax),
       updatedAt: serverTimestamp(),
     });
-    await batch.commit();
+    await withTimeout(batch.commit(), 15_000, 'Saving edit timed out. Please try again.');
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -523,7 +534,7 @@ export async function deleteCampusPost(
   try {
     const batch = writeBatch(db);
     batch.delete(doc(db, 'posts', postId));
-    await batch.commit();
+    await withTimeout(batch.commit(), 15_000, 'Deleting post timed out. Please try again.');
 
     if (externalVideoUrl) {
       void deleteServerVideo(externalVideoUrl);
@@ -640,7 +651,7 @@ export async function setPostReaction(
       return;
     }
 
-    await batch.commit();
+    await withTimeout(batch.commit(), 10_000, 'Reaction timed out. Please try again.');
 
     if (nextReaction && !currentReaction) {
       void createNotificationSafe(
@@ -664,7 +675,7 @@ export async function fetchPostComments(postId: string): Promise<PostComment[]> 
       where('postId', '==', postId),
       limit(50)
     );
-    const snap = await getDocs(q);
+    const snap = await withTimeout(getDocs(q), 12_000, 'Loading comments timed out.');
     const items = snap.docs.map((d) => d.data() as PostComment);
     items.sort((a, b) => getTimestampMillis(a.createdAt) - getTimestampMillis(b.createdAt));
     return items;
@@ -701,7 +712,7 @@ export async function addPostComment(
       commentsCount: increment(1),
       updatedAt: serverTimestamp(),
     });
-    await batch.commit();
+    await withTimeout(batch.commit(), 12_000, 'Sending comment timed out.');
 
     void createNotificationSafe(
       post.authorUid,
@@ -731,7 +742,7 @@ export async function deletePostComment(postId: string, commentId: string): Prom
   try {
     const batch = writeBatch(db);
     batch.delete(doc(db, 'posts', postId, 'comments', commentId));
-    await batch.commit();
+    await withTimeout(batch.commit(), 12_000, 'Deleting comment timed out.');
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -757,7 +768,7 @@ export async function recordPostShare(
       sharesCount: increment(1),
       updatedAt: serverTimestamp(),
     });
-    await batch.commit();
+    await withTimeout(batch.commit(), 10_000, 'Sharing timed out. Please try again.');
 
     void createNotificationSafe(
       post.authorUid,
@@ -813,7 +824,7 @@ export async function toggleSavePost(
         createdAt: serverTimestamp(),
       });
     }
-    await batch.commit();
+    await withTimeout(batch.commit(), 10_000, 'Saving post timed out. Please try again.');
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -859,7 +870,7 @@ export async function sendFriendRequest(
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    await batch.commit();
+    await withTimeout(batch.commit(), 12_000, 'Friend request timed out. Please try again.');
 
     void createNotificationSafe(
       targetUid,
@@ -884,7 +895,7 @@ export async function acceptFriendRequest(
       status: 'accepted',
       updatedAt: serverTimestamp(),
     });
-    await batch.commit();
+    await withTimeout(batch.commit(), 12_000, 'Accepting request timed out. Please try again.');
 
     void createNotificationSafe(
       friendship.requesterUid,
@@ -903,7 +914,7 @@ export async function removeFriendship(pairId: string): Promise<void> {
   try {
     const batch = writeBatch(db);
     batch.delete(doc(db, 'friendships', pairId));
-    await batch.commit();
+    await withTimeout(batch.commit(), 12_000, 'Updating friendship timed out.');
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -934,7 +945,7 @@ export async function markNotificationRead(uid: string, notifId: string): Promis
   try {
     const batch = writeBatch(db);
     batch.update(doc(db, 'notifications', uid, 'items', notifId), { read: true });
-    await batch.commit();
+    await withTimeout(batch.commit(), 12_000, 'Marking notification timed out.');
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -999,7 +1010,7 @@ export async function createAnnouncement(
       visibility: 'campus',
       createdAt: serverTimestamp(),
     });
-    await batch.commit();
+    await withTimeout(batch.commit(), 12_000, 'Publishing announcement timed out.');
     return id;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
@@ -1011,7 +1022,7 @@ export async function deleteAnnouncement(announcementId: string): Promise<void> 
   try {
     const batch = writeBatch(db);
     batch.delete(doc(db, 'announcements', announcementId));
-    await batch.commit();
+    await withTimeout(batch.commit(), 12_000, 'Deleting announcement timed out.');
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -1050,7 +1061,7 @@ export async function grantAdminRole(
       grantedByUid,
       createdAt: serverTimestamp(),
     });
-    await batch.commit();
+    await withTimeout(batch.commit(), 12_000, 'Granting admin role timed out.');
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
@@ -1061,7 +1072,7 @@ export async function revokeAdminRole(targetUid: string): Promise<void> {
   try {
     const batch = writeBatch(db);
     batch.delete(doc(db, 'admins', targetUid));
-    await batch.commit();
+    await withTimeout(batch.commit(), 12_000, 'Revoking admin role timed out.');
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -1086,7 +1097,7 @@ export async function adminAddEngagement(
     if (cleanLikes > 0) updates.likesCount = increment(cleanLikes);
     if (cleanViews > 0) updates.viewsCount = increment(cleanViews);
     batch.update(doc(db, 'posts', postId), updates);
-    await batch.commit();
+    await withTimeout(batch.commit(), 12_000, 'Updating engagement timed out.');
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -1101,7 +1112,7 @@ export async function adminSetPostBoost(postId: string, boosted: boolean): Promi
       boostedAt: boosted ? serverTimestamp() : null,
       updatedAt: serverTimestamp(),
     });
-    await batch.commit();
+    await withTimeout(batch.commit(), 12_000, 'Updating boost timed out.');
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -1118,7 +1129,7 @@ export async function adminSetStudentVerified(
       isVerified,
       updatedAt: serverTimestamp(),
     });
-    await batch.commit();
+    await withTimeout(batch.commit(), 12_000, 'Updating verification timed out.');
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -1223,53 +1234,74 @@ export async function sendDirectMessage(
     const threadRef = doc(db, 'chats', pairId);
     let existingData: ChatThread | null = knownThread || null;
     if (!existingData) {
-      const existingSnap = await getDoc(threadRef);
+      const existingSnap = await withTimeout(getDoc(threadRef), 7_500, 'Chat lookup timed out.');
       existingData = existingSnap.exists() ? (existingSnap.data() as ChatThread) : null;
     }
-    const batch = writeBatch(db);
 
-    batch.set(doc(db, 'chats', pairId, 'messages', messageId), {
-      id: messageId,
-      chatId: pairId,
-      users,
-      senderUid: me.uid,
-      recipientUid,
-      text: cleanText,
-      ...(cleanMediaId ? { mediaAssetId: cleanMediaId } : {}),
-      ...(cleanReply ? { replyTo: cleanReply } : {}),
-      createdAt: serverTimestamp(),
-    });
-
-    if (!existingData) {
-      batch.set(threadRef, {
-        id: pairId,
+    const buildMessageAndThreadBatch = (threadDoc: ChatThread | null) => {
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'chats', pairId, 'messages', messageId), {
+        id: messageId,
+        chatId: pairId,
         users,
-        lastMessageId: messageId,
-        lastMessageText: threadPreview,
-        lastMessageSenderUid: me.uid,
-        lastMessageAt: serverTimestamp(),
-        unreadByUid: recipientUid,
-        unreadCount: 1,
+        senderUid: me.uid,
+        recipientUid,
+        text: cleanText,
+        ...(cleanMediaId ? { mediaAssetId: cleanMediaId } : {}),
+        ...(cleanReply ? { replyTo: cleanReply } : {}),
         createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
       });
-    } else {
-      const nextUnread =
-        existingData.unreadByUid === recipientUid
-          ? Math.min(9999, (existingData.unreadCount || 0) + 1)
-          : 1;
-      batch.update(threadRef, {
-        lastMessageId: messageId,
-        lastMessageText: threadPreview,
-        lastMessageSenderUid: me.uid,
-        lastMessageAt: serverTimestamp(),
-        unreadByUid: recipientUid,
-        unreadCount: nextUnread,
-        updatedAt: serverTimestamp(),
-      });
-    }
 
-    await batch.commit();
+      if (!threadDoc) {
+        batch.set(threadRef, {
+          id: pairId,
+          users,
+          lastMessageId: messageId,
+          lastMessageText: threadPreview,
+          lastMessageSenderUid: me.uid,
+          lastMessageAt: serverTimestamp(),
+          unreadByUid: recipientUid,
+          unreadCount: 1,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        const nextUnread =
+          threadDoc.unreadByUid === recipientUid
+            ? Math.min(9999, (threadDoc.unreadCount || 0) + 1)
+            : 1;
+        batch.update(threadRef, {
+          lastMessageId: messageId,
+          lastMessageText: threadPreview,
+          lastMessageSenderUid: me.uid,
+          lastMessageAt: serverTimestamp(),
+          unreadByUid: recipientUid,
+          unreadCount: nextUnread,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      return batch;
+    };
+
+    try {
+      await withTimeout(
+        buildMessageAndThreadBatch(existingData).commit(),
+        12_000,
+        'Sending message timed out.'
+      );
+    } catch (commitErr) {
+      const code = (commitErr as { code?: string } | null)?.code || '';
+      const msg = commitErr instanceof Error ? commitErr.message.toLowerCase() : '';
+      if (existingData && (code === 'not-found' || msg.includes('no document to update'))) {
+        await withTimeout(
+          buildMessageAndThreadBatch(null).commit(),
+          12_000,
+          'Sending message timed out.'
+        );
+      } else {
+        throw commitErr;
+      }
+    }
 
     void createNotificationSafe(
       recipientUid,
@@ -1330,7 +1362,7 @@ export async function deleteMessageForMe(
     batch.update(doc(db, 'chats', chatId, 'messages', messageId), {
       deletedForUids: arrayUnion(uid),
     });
-    await batch.commit();
+    await withTimeout(batch.commit(), 12_000, 'Deleting message timed out.');
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -1355,7 +1387,7 @@ export async function deleteMessageForEveryone(
         updatedAt: serverTimestamp(),
       });
     }
-    await batch.commit();
+    await withTimeout(batch.commit(), 12_000, 'Unsending message timed out.');
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }

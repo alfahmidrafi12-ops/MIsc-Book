@@ -125,44 +125,41 @@ export const Navbar: React.FC<NavbarProps> = ({
     icon: React.ReactNode;
     badge?: number;
   }[] = [
-    { id: 'feed', label: 'Feed', icon: <Home className="w-5 h-5" /> },
-    { id: 'reels', label: 'Reels', icon: <Clapperboard className="w-5 h-5" /> },
+    { id: 'feed', label: 'Home', icon: <Home className="w-6 h-6" /> },
+    { id: 'reels', label: 'Reels', icon: <Clapperboard className="w-6 h-6" /> },
     {
       id: 'friends',
       label: 'Friends',
-      icon: <Users className="w-5 h-5" />,
+      icon: <Users className="w-6 h-6" />,
       badge: pendingRequestsCount > 0 ? pendingRequestsCount : undefined,
     },
-    { id: 'saved', label: 'Saved', icon: <Bookmark className="w-5 h-5" /> },
+    { id: 'saved', label: 'Saved', icon: <Bookmark className="w-6 h-6" /> },
   ];
 
   return (
     <>
-      <header className="sticky top-0 z-30 glass-header border-b border-slate-200/80 shadow-[0_2px_12px_rgba(15,23,42,0.035)] pt-safe">
-        <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 h-12 md:h-14 flex items-center justify-between gap-2 sm:gap-3 md:gap-6">
-          {/* Zone 1: Brand + Facebook Search */}
-          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1 md:flex-initial">
+      <header className="sticky top-0 z-30 bg-white border-b border-[#E4E6EB] shadow-[0_1px_2px_rgba(0,0,0,0.08)] pt-safe">
+        <div className="max-w-7xl mx-auto px-2.5 sm:px-4 h-12 md:h-14 flex items-center justify-between gap-2 sm:gap-3">
+          {/* Zone 1: Facebook-Style Brand Mark + Search Pill */}
+          <div className="flex items-center gap-2 min-w-0 flex-1 md:flex-initial">
             <motion.button
               type="button"
               whileTap={{ scale: 0.96 }}
               onClick={handleBrandClick}
-              className="flex items-center gap-2 sm:gap-2.5 min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1877F2] rounded-xl group"
+              className="flex items-center gap-2 min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1877F2] rounded-full group"
             >
               <img
                 src={CAMPUS_LOGO_PATH}
                 alt="MISC Students Book"
                 referrerPolicy="no-referrer"
-                className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl object-cover shadow-xs shrink-0 group-hover:scale-105 transition-transform duration-300"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-full object-cover shadow-xs shrink-0 group-hover:scale-105 transition-transform duration-200"
               />
-              <span className="font-display text-base sm:text-lg font-extrabold tracking-tight text-[#1877F2] sm:hidden whitespace-nowrap truncate">
+              <span className="font-display text-[17px] sm:text-xl font-extrabold tracking-tight text-[#1877F2] xl:hidden whitespace-nowrap truncate">
                 MISC Book
-              </span>
-              <span className="hidden sm:inline font-display text-lg font-extrabold tracking-tight text-[#1877F2] truncate">
-                MISC Students Book
               </span>
             </motion.button>
 
-            <div className="hidden xl:flex items-center relative w-72 ml-2" ref={desktopSearchRef}>
+            <div className="hidden xl:flex items-center relative w-64 ml-0.5" ref={desktopSearchRef}>
               <Search className="w-4 h-4 text-[#65676B] absolute left-3.5 pointer-events-none" />
               <input
                 type="search"
@@ -172,21 +169,21 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onSearchChange(e.target.value);
                   setDesktopSearchOpen(true);
                 }}
-                placeholder="Search @username, name, or posts..."
-                className="w-full h-9 pl-9 pr-3.5 rounded-full bg-[#F0F2F5] border border-transparent text-xs text-[#050505] placeholder:text-[#65676B] transition-all duration-200 focus:outline-none focus:bg-white focus:border-[#E4E6EB] focus:ring-2 focus:ring-[#1877F2]/20"
+                placeholder="Search MISC Book"
+                className="w-full h-10 pl-9 pr-3.5 rounded-full bg-[#F0F2F5] border border-transparent text-[14px] text-[#050505] placeholder:text-[#65676B] transition-all duration-150 focus:outline-none focus:bg-white focus:border-[#E4E6EB] focus:shadow-sm"
               />
               {desktopSearchOpen && searchQuery.trim().length > 0 && onSelectStudent && (
-                <div className="absolute top-full left-0 right-0 mt-2 bg-white border border-[#E4E6EB] rounded-2xl shadow-2xl overflow-hidden z-50">
-                  <div className="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between text-[11px] font-semibold text-[#65676B]">
+                <div className="absolute top-full left-0 right-0 mt-2 bg-white border border-[#E4E6EB] rounded-xl shadow-2xl overflow-hidden z-50">
+                  <div className="px-3.5 py-2 border-b border-[#E4E6EB] flex items-center justify-between text-[11px] font-semibold text-[#65676B]">
                     <span>Matching Students</span>
                     <span className="font-mono-tabular">{matchedStudents.length}</span>
                   </div>
                   {matchedStudents.length === 0 ? (
-                    <div className="px-3.5 py-4 text-xs text-slate-500 text-center">
+                    <div className="px-3.5 py-4 text-xs text-[#65676B] text-center">
                       No matching usernames or students found.
                     </div>
                   ) : (
-                    <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                    <div className="max-h-72 overflow-y-auto divide-y divide-[#F0F2F5]">
                       {matchedStudents.map((s) => (
                         <button
                           key={s.uid}
@@ -195,7 +192,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                             setDesktopSearchOpen(false);
                             onSelectStudent(s);
                           }}
-                          className="w-full px-3.5 py-2.5 flex items-center gap-2.5 hover:bg-[#F0F2F5]/75 text-left transition-colors"
+                          className="w-full px-3.5 py-2.5 flex items-center gap-2.5 hover:bg-[#F0F2F5] text-left transition-colors"
                         >
                           <AssetImage
                             src={s.avatarUrl}
@@ -203,7 +200,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                             className="w-9 h-9 rounded-full object-cover border border-[#E4E6EB] shrink-0"
                           />
                           <div className="min-w-0 flex-1">
-                            <p className="text-xs font-bold text-[#050505] flex items-center gap-1 min-w-0">
+                            <p className="text-[13px] font-semibold text-[#050505] flex items-center gap-1 min-w-0">
                               <span className="truncate">{s.fullName}</span>
                               {s.isVerified && <VerifiedBadge size="xs" />}
                             </p>
@@ -223,8 +220,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           </div>
 
-          {/* Zone 2: Center Facebook Tabs with Spring layoutId Bar */}
-          <nav className="hidden md:flex items-stretch h-full gap-1">
+          {/* Zone 2: Center Facebook Icon Tabs with Flush Bottom Indicator */}
+          <nav className="hidden md:flex items-stretch h-full gap-1.5" aria-label="Primary">
             {navItems.map((item) => {
               const isActive = activeTab === item.id;
               return (
@@ -232,34 +229,35 @@ export const Navbar: React.FC<NavbarProps> = ({
                   key={item.id}
                   type="button"
                   onClick={() => onSelectTab(item.id)}
-                  className={`relative px-5 lg:px-7 inline-flex items-center justify-center gap-2 text-sm font-semibold whitespace-nowrap shrink-0 transition-all duration-200 rounded-xl my-1.5 ${
+                  title={item.label}
+                  aria-label={item.label}
+                  className={`relative min-w-[84px] lg:min-w-[108px] px-4 inline-flex items-center justify-center transition-colors rounded-lg my-1 ${
                     isActive
-                      ? 'text-[#1877F2] bg-[#E7F3FF]/75'
+                      ? 'text-[#1877F2]'
                       : 'text-[#65676B] hover:bg-[#F0F2F5] hover:text-[#050505]'
                   }`}
                 >
                   <motion.span
-                    animate={isActive ? { scale: 1.08, y: -0.5 } : { scale: 1, y: 0 }}
+                    animate={isActive ? { scale: 1.05 } : { scale: 1 }}
                     transition={{ type: 'spring', stiffness: 450, damping: 24 }}
-                    className="inline-flex"
+                    className="relative inline-flex items-center justify-center"
                   >
                     {item.icon}
+                    {item.badge !== undefined && (
+                      <motion.span
+                        initial={{ scale: 0 }}
+                        animate={{ scale: 1 }}
+                        className="absolute -top-1.5 -right-2.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#E41E3F] text-white text-[10px] font-bold font-mono-tabular inline-flex items-center justify-center border-2 border-white"
+                      >
+                        {item.badge}
+                      </motion.span>
+                    )}
                   </motion.span>
-                  <span>{item.label}</span>
-                  {item.badge !== undefined && (
-                    <motion.span
-                      initial={{ scale: 0 }}
-                      animate={{ scale: 1 }}
-                      className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#E41E3F] text-white text-[10px] font-bold font-mono-tabular inline-flex items-center justify-center"
-                    >
-                      {item.badge}
-                    </motion.span>
-                  )}
                   {isActive && (
                     <motion.span
                       layoutId="desktop-nav-underline"
                       transition={{ type: 'spring', stiffness: 460, damping: 32 }}
-                      className="absolute -bottom-1.5 left-2 right-2 h-[3px] rounded-full bg-[#1877F2]"
+                      className="absolute -bottom-1 left-0 right-0 h-[3px] rounded-t-full bg-[#1877F2]"
                     />
                   )}
                 </button>
@@ -267,32 +265,31 @@ export const Navbar: React.FC<NavbarProps> = ({
             })}
           </nav>
 
-          {/* Zone 3: Create + Notifications + Profile */}
-          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+          {/* Zone 3: Facebook Circular Utility Icons (#E4E6EB) */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <motion.button
               type="button"
               whileTap={{ scale: 0.92 }}
               onClick={() => setMobileSearchOpen((v) => !v)}
               aria-label="Toggle search"
-              className={`xl:hidden w-11 h-11 md:w-9 md:h-9 rounded-full flex items-center justify-center transition-colors ${
+              className={`xl:hidden w-10 h-10 rounded-full flex items-center justify-center transition-colors ${
                 mobileSearchOpen
                   ? 'bg-[#E7F3FF] text-[#1877F2]'
-                  : 'bg-[#E4E6EB]/85 hover:bg-[#D8DADF] text-[#050505]'
+                  : 'bg-[#E4E6EB] hover:bg-[#D8DADF] text-[#050505]'
               }`}
             >
-              <Search className="w-[18px] h-[18px] md:w-4 md:h-4" />
+              <Search className="w-[18px] h-[18px]" />
             </motion.button>
 
             <motion.button
               type="button"
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.95 }}
+              whileTap={{ scale: 0.92 }}
               onClick={onOpenCreate}
               aria-label="Create post"
-              className="hidden md:inline-flex items-center justify-center gap-1.5 px-4 h-9 rounded-full bg-[#1877F2] text-white text-sm font-semibold hover:bg-[#166FE5] shadow-xs transition-colors whitespace-nowrap shrink-0"
+              title="Create"
+              className="hidden md:inline-flex w-10 h-10 rounded-full bg-[#E4E6EB] hover:bg-[#D8DADF] text-[#050505] items-center justify-center transition-colors shrink-0"
             >
-              <Plus className="w-4 h-4" />
-              <span>Create</span>
+              <Plus className="w-5 h-5" />
             </motion.button>
 
             <PWAInstallButton variant="compact" className="hidden sm:inline-flex" />
@@ -305,29 +302,29 @@ export const Navbar: React.FC<NavbarProps> = ({
               aria-label={
                 unreadMessagesCount > 0
                   ? `Messages (${unreadMessagesCount} unread)`
-                  : 'Messages'
+                  : 'Messenger'
               }
               title={
                 unreadMessagesCount > 0
                   ? `${unreadMessagesCount} unread message${unreadMessagesCount === 1 ? '' : 's'}`
-                  : 'Messages'
+                  : 'Messenger'
               }
-              className={`relative w-11 h-11 md:w-9 md:h-9 rounded-full flex items-center justify-center transition-colors shrink-0 ${
+              className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-colors shrink-0 ${
                 activeTab === 'messages'
-                  ? 'bg-[#1877F2] text-white shadow-xs'
+                  ? 'bg-[#E7F3FF] text-[#1877F2]'
                   : unreadMessagesCount > 0
-                    ? 'bg-[#E7F3FF] text-[#1877F2] ring-2 ring-[#1877F2]/30 hover:bg-[#DBEAFE]'
-                    : 'bg-[#E4E6EB]/85 hover:bg-[#D8DADF] text-[#050505]'
+                    ? 'bg-[#E7F3FF] text-[#1877F2] hover:bg-[#DBEAFE]'
+                    : 'bg-[#E4E6EB] hover:bg-[#D8DADF] text-[#050505]'
               }`}
             >
-              <MessageCircle className="w-[18px] h-[18px] md:w-4 md:h-4" />
+              <MessageCircle className="w-[19px] h-[19px]" />
               {unreadMessagesCount > 0 && (
                 <motion.span
                   key={unreadMessagesCount}
                   initial={{ scale: 0.5 }}
                   animate={{ scale: 1 }}
                   transition={{ type: 'spring', stiffness: 520, damping: 20 }}
-                  className="absolute top-0.5 right-0.5 md:-top-1 md:-right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#E41E3F] text-white text-[10px] font-bold font-mono-tabular flex items-center justify-center border-2 border-white shadow-xs"
+                  className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#E41E3F] text-white text-[10px] font-bold font-mono-tabular flex items-center justify-center border-2 border-white shadow-xs"
                 >
                   {unreadMessagesCount > 9 ? '9+' : unreadMessagesCount}
                 </motion.span>
@@ -341,19 +338,20 @@ export const Navbar: React.FC<NavbarProps> = ({
                 whileTap={{ scale: 0.92 }}
                 onClick={() => setNotifOpen((prev) => !prev)}
                 aria-label="Notifications"
-                className={`relative w-11 h-11 md:w-9 md:h-9 rounded-full flex items-center justify-center transition-colors ${
+                title="Notifications"
+                className={`relative w-10 h-10 rounded-full flex items-center justify-center transition-colors ${
                   notifOpen
                     ? 'bg-[#E7F3FF] text-[#1877F2]'
-                    : 'bg-[#E4E6EB]/85 hover:bg-[#D8DADF] text-[#050505]'
+                    : 'bg-[#E4E6EB] hover:bg-[#D8DADF] text-[#050505]'
                 }`}
               >
-                <Bell className="w-[18px] h-[18px] md:w-4 md:h-4" />
+                <Bell className="w-[19px] h-[19px]" />
                 {unreadCount > 0 && (
                   <motion.span
                     initial={{ scale: 0 }}
                     animate={{ scale: 1 }}
                     transition={{ type: 'spring', stiffness: 500, damping: 22 }}
-                    className="absolute top-0.5 right-0.5 md:-top-0.5 md:-right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-[#E41E3F] text-white text-[10px] font-bold font-mono-tabular flex items-center justify-center border-2 border-white"
+                    className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#E41E3F] text-white text-[10px] font-bold font-mono-tabular flex items-center justify-center border-2 border-white"
                   >
                     {unreadCount > 9 ? '9+' : unreadCount}
                   </motion.span>
@@ -518,8 +516,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               whileTap={{ scale: 0.92 }}
               onClick={onOpenMyProfile}
               aria-label="Open your profile"
-              className={`hidden md:block w-9 h-9 rounded-full overflow-hidden border-2 bg-slate-100 shrink-0 transition-colors ${
-                activeTab === 'profile' ? 'border-[#1877F2]' : 'border-[#E4E6EB]'
+              className={`hidden md:block w-10 h-10 rounded-full overflow-hidden border-2 bg-[#F0F2F5] shrink-0 transition-colors ${
+                activeTab === 'profile' ? 'border-[#1877F2]' : 'border-transparent hover:border-[#D8DADF]'
               }`}
             >
               <AssetImage

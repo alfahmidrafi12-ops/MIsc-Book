@@ -14,6 +14,7 @@ import {
   Search,
   Send,
   Smile,
+  ThumbsUp,
   Trash2,
   UserPlus,
   Users,
@@ -39,6 +40,7 @@ import {
   subscribeChatMessages,
 } from '../lib/campusService';
 import { compressImageFile, uploadImageAsset } from '../lib/mediaPipeline';
+import { getReadableErrorMessage } from '../lib/firebase';
 import {
   getPureEmojiCount,
   getRecentEmojis,
@@ -118,6 +120,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   const holdTimerRef = useRef<number | null>(null);
   const pointerOriginRef = useRef<{ x: number; y: number } | null>(null);
   const longPressTriggeredRef = useRef(false);
+  const sendAttemptRef = useRef(0);
 
   const studentsByUid = useMemo(() => {
     const map: Record<string, StudentProfile> = {};
@@ -177,6 +180,8 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   const activeThread = activeFriend ? threadByPartnerUid[activeFriend.uid] : undefined;
 
   useEffect(() => {
+    sendAttemptRef.current += 1;
+    setSending(false);
     setEmojiOpen(false);
     setPendingPhoto(null);
     setReplyTarget(null);
@@ -309,8 +314,8 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
     setPreparingPhoto(true);
     try {
       const compressed = await compressImageFile(file, {
-        maxDim: 1200,
-        quality: 0.82,
+        maxDim: 880,
+        quality: 0.74,
       });
       setPendingPhoto({
         dataUrl: compressed.dataUrl,
@@ -318,7 +323,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
         fileName: file.name,
       });
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Unable to prepare selected image.');
+      onToast(getReadableErrorMessage(err, 'Unable to prepare selected image.'));
     } finally {
       setPreparingPhoto(false);
     }
@@ -364,6 +369,9 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
     const attached = overrideText ? null : pendingPhoto;
     if (!content && !attached) return;
 
+    const targetUid = activeFriend.uid;
+    const targetThread = activeThread;
+    const myAttempt = ++sendAttemptRef.current;
     const replyPayload = overrideText ? null : buildReplyRef(replyTarget);
     setSending(true);
     setEmojiOpen(false);
@@ -375,23 +383,28 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
           mimeType: attached.mimeType,
         });
       }
+      if (sendAttemptRef.current !== myAttempt) return;
       await sendDirectMessage(
         currentStudent,
-        activeFriend.uid,
+        targetUid,
         content,
         mediaAssetId,
         replyPayload,
-        activeThread
+        targetThread
       );
+      if (sendAttemptRef.current !== myAttempt) return;
       if (!overrideText) {
         setDraft('');
         setPendingPhoto(null);
         setReplyTarget(null);
       }
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Could not send message.');
+      if (sendAttemptRef.current !== myAttempt) return;
+      onToast(getReadableErrorMessage(err, 'Could not send message.'));
     } finally {
-      setSending(false);
+      if (sendAttemptRef.current === myAttempt) {
+        setSending(false);
+      }
     }
   };
 
@@ -536,6 +549,34 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
           </div>
 
           <div className="flex-1 overflow-y-auto p-2 space-y-1">
+            {/* Messenger Active Online Friends Strip (Strictly real onlineUids) */}
+            {onlineUids && acceptedFriends.some((f) => onlineUids.has(f.uid)) && !search.trim() && (
+              <div className="px-1.5 pt-1 pb-2.5 flex items-center gap-3 overflow-x-auto no-scrollbar border-b border-[#F0F2F5] mb-1">
+                {acceptedFriends
+                  .filter((f) => onlineUids.has(f.uid))
+                  .map((f) => (
+                    <button
+                      key={`active-${f.uid}`}
+                      type="button"
+                      onClick={() => onSelectFriendUid(f.uid)}
+                      className="flex flex-col items-center gap-1 w-14 shrink-0 group"
+                    >
+                      <div className="relative">
+                        <AssetImage
+                          src={f.avatarUrl}
+                          alt={f.fullName}
+                          className="w-11 h-11 rounded-full object-cover border border-[#E4E6EB] group-hover:scale-105 transition-transform"
+                        />
+                        <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#31A24C] border-2 border-white" />
+                      </div>
+                      <span className="text-[11px] font-medium text-[#050505] truncate w-full text-center">
+                        {f.fullName.split(' ')[0]}
+                      </span>
+                    </button>
+                  ))}
+              </div>
+            )}
+
             {/* Pending Incoming Requests Banner inside Messenger */}
             {incomingRequests.length > 0 && (
               <div className="mb-2 p-3 rounded-xl bg-[#E7F3FF]/80 border border-[#1877F2]/20 space-y-2.5">
@@ -1246,19 +1287,37 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                     }
                     className="flex-1 min-w-0 h-11 px-4 rounded-full bg-[#F0F2F5] text-sm text-[#050505] placeholder:text-[#65676B] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#1877F2]/25"
                   />
-                  <motion.button
-                    type="submit"
-                    whileTap={{ scale: 0.94 }}
-                    disabled={sending || preparingPhoto || (!draft.trim() && !pendingPhoto)}
-                    aria-label="Send message"
-                    className="w-11 h-11 rounded-full bg-[#1877F2] hover:bg-[#166FE5] text-white flex items-center justify-center disabled:opacity-45 transition-colors shrink-0"
-                  >
-                    {sending ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Send className="w-4 h-4" />
-                    )}
-                  </motion.button>
+                  {draft.trim() || pendingPhoto ? (
+                    <motion.button
+                      type="submit"
+                      whileTap={{ scale: 0.94 }}
+                      disabled={sending || preparingPhoto}
+                      aria-label="Send message"
+                      className="w-11 h-11 rounded-full bg-[#1877F2] hover:bg-[#166FE5] text-white flex items-center justify-center disabled:opacity-45 transition-colors shrink-0"
+                    >
+                      {sending ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Send className="w-4 h-4" />
+                      )}
+                    </motion.button>
+                  ) : (
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.9 }}
+                      disabled={sending || preparingPhoto}
+                      onClick={() => void handleSendText('👍')}
+                      aria-label="Send quick thumbs up"
+                      title="Send Like"
+                      className="w-11 h-11 rounded-full hover:bg-[#F0F2F5] text-[#1877F2] flex items-center justify-center disabled:opacity-45 transition-colors shrink-0"
+                    >
+                      {sending ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <ThumbsUp className="w-5 h-5 fill-[#1877F2]" />
+                      )}
+                    </motion.button>
+                  )}
                 </form>
 
                 {/* Authentic Apple iOS Emoji Keyboard — Docked natively on Mobile, Floating Popover on Desktop */}

@@ -395,8 +395,8 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                     className="fb-card fb-card-hover overflow-hidden flex flex-col justify-between"
                   >
                     <div>
-                      {/* Clean Cover Strip (Avatar stays z-10 above it, Name stays cleanly below it) */}
-                      <div className="h-14 bg-gradient-to-r from-[#1877F2] via-[#3B82F6] to-[#60A5FA] relative overflow-hidden">
+                      {/* Clean Cover Strip */}
+                      <div className="h-14 bg-gradient-to-r from-[#1877F2] via-[#3584EC] to-[#4599FF] relative overflow-hidden">
                         {s.coverUrl && (
                           <AssetImage
                             src={s.coverUrl}
@@ -411,13 +411,19 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                           <button
                             type="button"
                             onClick={() => onSelectStudent(s)}
-                            className="group rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1877F2]"
+                            className="group relative rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1877F2]"
                           >
                             <AssetImage
                               src={s.avatarUrl}
                               alt={s.fullName}
                               className="w-16 h-16 rounded-full object-cover border-[3px] border-white bg-white shadow-sm group-hover:scale-105 transition-transform"
                             />
+                            {onlineUids?.has(s.uid) && (
+                              <span
+                                title="Online now"
+                                className="absolute bottom-0.5 right-0.5 w-3.5 h-3.5 rounded-full bg-[#31A24C] border-2 border-white"
+                              />
+                            )}
                           </button>
                         </div>
 
@@ -426,7 +432,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                           onClick={() => onSelectStudent(s)}
                           className="text-left w-full group"
                         >
-                          <h3 className="font-display text-base font-bold text-[#050505] flex items-center gap-1 group-hover:text-[#1877F2] transition-colors min-w-0">
+                          <h3 className="font-display text-[15px] font-bold text-[#050505] flex items-center gap-1 group-hover:underline transition-colors min-w-0">
                             <span className="truncate">{s.fullName}</span>
                             {s.isVerified && <VerifiedBadge size="xs" />}
                           </h3>
@@ -458,7 +464,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                           whileTap={{ scale: 0.96 }}
                           disabled={isBusy}
                           onClick={() => runAction(pairId, () => onSendRequest(s.uid))}
-                          className="w-full h-10 sm:h-9 rounded-lg bg-[#E7F3FF] text-[#1877F2] hover:bg-[#1877F2] hover:text-white text-xs sm:text-sm font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
+                          className="w-full h-9 rounded-lg bg-[#E7F3FF] text-[#1877F2] hover:bg-[#DBEAFE] text-[13.5px] font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
                         >
                           <UserPlus className="w-4 h-4" />
                           Add Friend
@@ -469,7 +475,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                             type="button"
                             whileTap={{ scale: 0.96 }}
                             onClick={() => onMessageStudent(s)}
-                            className="h-10 sm:h-9 rounded-lg bg-[#1877F2] text-white hover:bg-[#166FE5] text-xs sm:text-sm font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
+                            className="h-9 rounded-lg bg-[#1877F2] text-white hover:bg-[#166FE5] text-[13.5px] font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
                           >
                             <MessageCircle className="w-4 h-4" />
                             Message

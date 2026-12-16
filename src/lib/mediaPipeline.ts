@@ -4,7 +4,7 @@ import {
   serverTimestamp,
   writeBatch,
 } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from './firebase';
+import { auth, db, handleFirestoreError, OperationType, withTimeout } from './firebase';
 import { SCHEMA_LIMITS } from '../types/campus';
 
 const mediaCache = new Map<string, string>();
@@ -134,9 +134,12 @@ function drawOnWhiteBackground(source: HTMLCanvasElement, w: number, h: number):
 
 export function compressCanvasToDataUrl(
   canvas: HTMLCanvasElement,
-  options: { quality: number; preserveAlpha?: boolean }
+  options: { quality: number; preserveAlpha?: boolean; targetMaxLength?: number }
 ): { dataUrl: string; mimeType: string } {
-  const safeLimit = SCHEMA_LIMITS.maxInlineDataUrlLength - 15000;
+  const safeLimit = Math.min(
+    SCHEMA_LIMITS.maxInlineDataUrlLength - 15000,
+    options.targetMaxLength ?? 175_000
+  );
   const targetMime = options.preserveAlpha ? 'image/png' : 'image/webp';
   let dataUrl = canvas.toDataURL(targetMime, options.quality);
 
@@ -156,17 +159,27 @@ export function compressCanvasToDataUrl(
     };
   }
 
+  // Try WebP at lower quality steps before downscaling
+  if (!options.preserveAlpha) {
+    for (const q of [Math.min(0.68, options.quality - 0.08), 0.56]) {
+      const probe = canvas.toDataURL('image/webp', q);
+      if (probe.startsWith('data:image/webp') && probe.length <= safeLimit) {
+        return { dataUrl: probe, mimeType: 'image/webp' };
+      }
+    }
+  }
+
   // Fallback progressive JPEG passes across strictly shrinking scale steps
   const estimatedRatio = safeLimit / Math.max(1, dataUrl.length);
-  const startScale = estimatedRatio < 0.45 ? Math.max(0.42, Math.sqrt(estimatedRatio) * 1.1) : 0.85;
+  const startScale = estimatedRatio < 0.45 ? Math.max(0.42, Math.sqrt(estimatedRatio) * 1.1) : 0.82;
   const scales = [
     startScale,
-    Math.min(0.65, startScale * 0.72),
-    Math.min(0.45, startScale * 0.48),
+    Math.min(0.62, startScale * 0.72),
+    Math.min(0.44, startScale * 0.48),
     0.3,
     0.2,
   ];
-  const qualities = [Math.min(0.78, options.quality), 0.64, 0.5];
+  const qualities = [Math.min(0.74, options.quality), 0.62, 0.5];
 
   for (const scale of scales) {
     const targetW = Math.max(1, Math.round(canvas.width * scale));
@@ -230,7 +243,7 @@ export function cropImageToDataUrl(
  */
 export async function compressImageFile(
   file: File,
-  options: { maxDim: number; quality: number; preserveAlpha?: boolean }
+  options: { maxDim: number; quality: number; preserveAlpha?: boolean; targetMaxLength?: number }
 ): Promise<{ dataUrl: string; mimeType: string }> {
   if (!isValidImageFile(file)) {
     throw new Error('Please choose a valid image file (PNG, JPG, WebP, or GIF).');
@@ -239,7 +252,11 @@ export async function compressImageFile(
   if (typeof createImageBitmap === 'function') {
     let bitmap: ImageBitmap | null = null;
     try {
-      bitmap = await createImageBitmap(file);
+      bitmap = await withTimeout(
+        createImageBitmap(file),
+        12_000,
+        'Image decoding timed out. Please try a smaller photo.'
+      );
       const scale = Math.min(1, options.maxDim / Math.max(bitmap.width, bitmap.height));
       const width = Math.max(1, Math.round(bitmap.width * scale));
       const height = Math.max(1, Math.round(bitmap.height * scale));
@@ -254,9 +271,10 @@ export async function compressImageFile(
       return compressCanvasToDataUrl(canvas, {
         quality: options.quality,
         preserveAlpha: options.preserveAlpha,
+        targetMaxLength: options.targetMaxLength,
       });
     } catch {
-      // Fall through to <img> decoding below if createImageBitmap is unsupported for this image format
+      // Fall through to <img> decoding below if createImageBitmap is unsupported or times out
     } finally {
       bitmap?.close();
     }
@@ -266,8 +284,18 @@ export async function compressImageFile(
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('Unable to decode the selected image file.'));
+      const timer = window.setTimeout(
+        () => reject(new Error('Image took too long to load. Please try another photo.')),
+        12_000
+      );
+      el.onload = () => {
+        window.clearTimeout(timer);
+        resolve(el);
+      };
+      el.onerror = () => {
+        window.clearTimeout(timer);
+        reject(new Error('Unable to decode the selected image file.'));
+      };
       el.src = bitmapUrl;
     });
 
@@ -289,6 +317,7 @@ export async function compressImageFile(
     return compressCanvasToDataUrl(canvas, {
       quality: options.quality,
       preserveAlpha: options.preserveAlpha,
+      targetMaxLength: options.targetMaxLength,
     });
   } finally {
     URL.revokeObjectURL(bitmapUrl);
@@ -339,12 +368,16 @@ export function inferVideoMimeType(file: File): string {
 }
 
 function readFileAsDataUrl(file: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('Could not read selected video file.'));
-    reader.readAsDataURL(file);
-  });
+  return withTimeout(
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Could not read selected video file.'));
+      reader.readAsDataURL(file);
+    }),
+    12_000,
+    'Reading selected video timed out.'
+  );
 }
 
 function pickSupportedRecorderMime(): string | undefined {
@@ -415,7 +448,7 @@ async function encodeVideoPass(
     const canvasStream = canvas.captureStream(params.fps);
     const combinedTracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
 
-    // Preserve audio cleanly without blocking muted fallback
+    // Preserve audio cleanly without blocking if AudioContext.resume() stalls outside a gesture
     try {
       const AudioCtx =
         window.AudioContext ||
@@ -423,12 +456,19 @@ async function encodeVideoPass(
       if (AudioCtx) {
         audioCtx = new AudioCtx();
         if (audioCtx.state === 'suspended') {
-          await audioCtx.resume().catch(() => {});
+          await Promise.race([
+            audioCtx.resume().catch(() => {}),
+            new Promise<void>((r) => window.setTimeout(r, 350)),
+          ]);
         }
-        const source = audioCtx.createMediaElementSource(video);
-        const dest = audioCtx.createMediaStreamDestination();
-        source.connect(dest);
-        dest.stream.getAudioTracks().forEach((track) => combinedTracks.push(track));
+        if (audioCtx.state === 'running') {
+          const source = audioCtx.createMediaElementSource(video);
+          const dest = audioCtx.createMediaStreamDestination();
+          source.connect(dest);
+          dest.stream.getAudioTracks().forEach((track) => combinedTracks.push(track));
+        } else {
+          video.muted = true;
+        }
       } else {
         video.muted = true;
       }
@@ -466,10 +506,10 @@ async function encodeVideoPass(
 
     recorder.start(250);
     try {
-      await video.play();
+      await withTimeout(video.play(), 4_000, 'Video playback timed out.');
     } catch {
       video.muted = true;
-      await video.play();
+      await withTimeout(video.play(), 4_000, 'Could not start video processing.');
     }
     rafId = requestAnimationFrame(drawFrame);
 
@@ -554,10 +594,14 @@ async function compressVideoForFirestore(
 
 async function commitBatchWithRetry(commitFn: () => Promise<void>): Promise<void> {
   try {
-    await commitFn();
-  } catch {
+    await withTimeout(commitFn(), 25_000, 'Upload timed out. Please try again.');
+  } catch (err) {
+    const msg = err instanceof Error ? err.message.toLowerCase() : '';
+    if (msg.includes('permission') || msg.includes('quota') || msg.includes('offline')) {
+      throw err;
+    }
     await new Promise((r) => setTimeout(r, 600));
-    await commitFn();
+    await withTimeout(commitFn(), 25_000, 'Upload timed out. Please try again.');
   }
 }
 
@@ -654,6 +698,7 @@ function sendBinaryWithProgress(
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open(method, url, true);
+    xhr.timeout = 45_000;
     Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
 
     if (xhr.upload && onUploadProgress) {
@@ -679,6 +724,20 @@ function sendBinaryWithProgress(
   });
 }
 
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = 12_000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 /**
  * Uploads a campus reel or story video:
  * - For <= 12 MB files, attempts 1 single HTTP request (/api/videos/fast-upload).
@@ -698,7 +757,11 @@ export async function uploadCampusReelVideo(
     throw new Error('Please sign in first to upload videos.');
   }
 
-  const token = await user.getIdToken();
+  const token = await withTimeout(
+    user.getIdToken(),
+    10_000,
+    'Authentication token timed out. Please try again.'
+  );
   const mimeType = inferVideoMimeType(file);
 
   onProgress?.(4);
@@ -753,14 +816,18 @@ export async function uploadCampusReelVideo(
   };
 
   try {
-    initRes = await fetch('/api/videos/init', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
+    initRes = await fetchWithTimeout(
+      '/api/videos/init',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ mimeType }),
       },
-      body: JSON.stringify({ mimeType }),
-    });
+      12_000
+    );
     initParsed = await safeReadVideoJson<{ videoId?: string; error?: string }>(initRes);
   } catch {
     initRes = null;
@@ -830,13 +897,17 @@ export async function uploadCampusReelVideo(
     onProgress?.(pct);
   }
 
-  const completeRes = await fetch(`/api/videos/complete/${encodeURIComponent(videoId)}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
+  const completeRes = await fetchWithTimeout(
+    `/api/videos/complete/${encodeURIComponent(videoId)}`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
     },
-  });
+    20_000
+  );
 
   const completedParsed = await safeReadVideoJson<{ streamUrl?: string; error?: string }>(
     completeRes
@@ -866,11 +937,15 @@ export async function deleteServerVideo(streamUrl: string): Promise<void> {
   const user = auth.currentUser;
   if (!user) return;
   try {
-    const token = await user.getIdToken();
-    await fetch(`/api/videos/${encodeURIComponent(videoId)}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    const token = await withTimeout(user.getIdToken(), 8_000, 'Auth token timed out.');
+    await fetchWithTimeout(
+      `/api/videos/${encodeURIComponent(videoId)}`,
+      {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      },
+      10_000
+    );
   } catch {
     // Non-blocking server file cleanup
   }
@@ -895,7 +970,7 @@ export async function uploadImageAsset(
       inlineDataUrl: compressed.dataUrl,
       createdAt: serverTimestamp(),
     });
-    await batch.commit();
+    await withTimeout(batch.commit(), 15_000, 'Photo upload timed out. Please try again.');
     setCachedMedia(assetId, compressed.dataUrl);
     return assetId;
   } catch (error) {
@@ -906,7 +981,11 @@ export async function uploadImageAsset(
 async function fetchMediaAssetFromFirestore(assetId: string): Promise<string> {
   const path = `mediaAssets/${assetId}`;
   try {
-    const snap = await getDoc(doc(db, 'mediaAssets', assetId));
+    const snap = await withTimeout(
+      getDoc(doc(db, 'mediaAssets', assetId)),
+      12_000,
+      'Loading image timed out.'
+    );
     if (!snap.exists()) return '';
     const data = snap.data() as {
       isChunked: boolean;
@@ -924,7 +1003,11 @@ async function fetchMediaAssetFromFirestore(assetId: string): Promise<string> {
     const chunkPromises: Promise<string>[] = [];
     for (let i = 0; i < data.chunkCount; i++) {
       chunkPromises.push(
-        getDoc(doc(db, 'mediaAssets', assetId, 'chunks', String(i))).then((cSnap) =>
+        withTimeout(
+          getDoc(doc(db, 'mediaAssets', assetId, 'chunks', String(i))),
+          12_000,
+          'Loading video chunk timed out.'
+        ).then((cSnap) =>
           cSnap.exists() ? String((cSnap.data() as { data: string }).data || '') : ''
         )
       );
