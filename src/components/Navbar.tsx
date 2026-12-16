@@ -3,15 +3,18 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   Bell,
   Bookmark,
+  CalendarDays,
   Check,
   CheckCheck,
   Clapperboard,
   Home,
+  LayoutGrid,
   MessageCircle,
   Plus,
   Search,
   User,
   Users,
+  UsersRound,
   X,
 } from 'lucide-react';
 import {
@@ -77,10 +80,12 @@ export const Navbar: React.FC<NavbarProps> = ({
   hideMobileBottomNav = false,
 }) => {
   const [notifOpen, setNotifOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [desktopSearchOpen, setDesktopSearchOpen] = useState(false);
   const [busyNotifPairId, setBusyNotifPairId] = useState<string | null>(null);
   const notifRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const desktopSearchRef = useRef<HTMLDivElement>(null);
   const logoTapRef = useRef<{ count: number; lastAt: number }>({ count: 0, lastAt: 0 });
 
@@ -111,6 +116,9 @@ export const Navbar: React.FC<NavbarProps> = ({
       if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
         setNotifOpen(false);
       }
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
       if (desktopSearchRef.current && !desktopSearchRef.current.contains(e.target as Node)) {
         setDesktopSearchOpen(false);
       }
@@ -120,7 +128,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   }, []);
 
   const navItems: {
-    id: Exclude<ActiveTab, 'profile' | 'messages'>;
+    id: Exclude<ActiveTab, 'profile' | 'messages' | 'events'>;
     label: string;
     icon: React.ReactNode;
     badge?: number;
@@ -133,6 +141,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       icon: <Users className="w-6 h-6" />,
       badge: pendingRequestsCount > 0 ? pendingRequestsCount : undefined,
     },
+    { id: 'groups', label: 'Groups', icon: <UsersRound className="w-6 h-6" /> },
     { id: 'saved', label: 'Saved', icon: <Bookmark className="w-6 h-6" /> },
   ];
 
@@ -280,6 +289,145 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               <Search className="w-[18px] h-[18px]" />
             </motion.button>
+
+            {/* Facebook 9-Dot Menu Shortcuts (Groups, Events, Saved, Messenger, Profile) */}
+            <div className="relative" ref={menuRef}>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.92 }}
+                onClick={() => {
+                  setMenuOpen((v) => !v);
+                  setNotifOpen(false);
+                }}
+                aria-label="Campus Menu"
+                title="Menu"
+                className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${
+                  menuOpen || activeTab === 'groups' || activeTab === 'events'
+                    ? 'bg-[#E7F3FF] text-[#1877F2]'
+                    : 'bg-[#E4E6EB] hover:bg-[#D8DADF] text-[#050505]'
+                }`}
+              >
+                <LayoutGrid className="w-[18px] h-[18px]" />
+              </motion.button>
+
+              <AnimatePresence>
+                {menuOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 6, scale: 0.96 }}
+                    transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                    className="fixed sm:absolute left-2.5 right-2.5 sm:left-auto sm:right-0 top-[52px] sm:top-full sm:mt-2 sm:w-72 bg-white border border-[#E4E6EB] rounded-2xl shadow-2xl overflow-hidden z-50 origin-top sm:origin-top-right p-2 space-y-1"
+                  >
+                    <p className="px-3 py-1.5 text-xs font-bold text-[#65676B] uppercase tracking-wider">
+                      Campus Menu
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onSelectTab('groups');
+                      }}
+                      className={`w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-left transition-colors ${
+                        activeTab === 'groups'
+                          ? 'bg-[#E7F3FF] text-[#1877F2]'
+                          : 'hover:bg-[#F0F2F5] text-[#050505]'
+                      }`}
+                    >
+                      <span className="w-9 h-9 rounded-full bg-[#E7F3FF] text-[#1877F2] flex items-center justify-center shrink-0">
+                        <UsersRound className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold">Groups</p>
+                        <p className="text-[11px] text-[#65676B]">Study circles &amp; clubs</p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onSelectTab('events');
+                      }}
+                      className={`w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-left transition-colors ${
+                        activeTab === 'events'
+                          ? 'bg-[#E7F3FF] text-[#1877F2]'
+                          : 'hover:bg-[#F0F2F5] text-[#050505]'
+                      }`}
+                    >
+                      <span className="w-9 h-9 rounded-full bg-rose-50 text-[#E41E3F] flex items-center justify-center shrink-0">
+                        <CalendarDays className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold">Events</p>
+                        <p className="text-[11px] text-[#65676B]">Campus fests &amp; RSVPs</p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onSelectTab('saved');
+                      }}
+                      className={`w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-left transition-colors ${
+                        activeTab === 'saved'
+                          ? 'bg-[#E7F3FF] text-[#1877F2]'
+                          : 'hover:bg-[#F0F2F5] text-[#050505]'
+                      }`}
+                    >
+                      <span className="w-9 h-9 rounded-full bg-violet-50 text-[#7C3AED] flex items-center justify-center shrink-0">
+                        <Bookmark className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold">Saved</p>
+                        <p className="text-[11px] text-[#65676B]">Your bookmarked posts</p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onSelectTab('messages');
+                      }}
+                      className={`w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-left transition-colors ${
+                        activeTab === 'messages'
+                          ? 'bg-[#E7F3FF] text-[#1877F2]'
+                          : 'hover:bg-[#F0F2F5] text-[#050505]'
+                      }`}
+                    >
+                      <span className="w-9 h-9 rounded-full bg-emerald-50 text-[#31A24C] flex items-center justify-center shrink-0">
+                        <MessageCircle className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold">Messenger</p>
+                        <p className="text-[11px] text-[#65676B]">Direct chats &amp; themes</p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onOpenMyProfile();
+                      }}
+                      className="w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-left hover:bg-[#F0F2F5] text-[#050505] transition-colors"
+                    >
+                      <AssetImage
+                        src={student.avatarUrl}
+                        alt={student.fullName}
+                        className="w-9 h-9 rounded-full object-cover border border-[#E4E6EB] shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold truncate">{student.fullName}</p>
+                        <p className="text-[11px] text-[#65676B]">See your profile</p>
+                      </div>
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
 
             <motion.button
               type="button"

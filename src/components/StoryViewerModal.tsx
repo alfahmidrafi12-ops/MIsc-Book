@@ -1,12 +1,32 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, ChevronLeft, ChevronRight, MessageCircle, Trash2, X } from 'lucide-react';
-import { CampusPost } from '../types/campus';
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  Send,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  CampusPost,
+  POST_BG_PRESETS,
+  REACTION_OPTIONS,
+  ReactionType,
+  SCHEMA_LIMITS,
+} from '../types/campus';
 import { formatRelativeTime } from '../lib/campusService';
 import { AssetImage } from './AssetImage';
 import { MediaRenderer } from './MediaRenderer';
 import { VerifiedBadge } from './VerifiedBadge';
-import { AppleEmojiText } from './AppleEmoji';
+import { AppleEmoji, AppleEmojiText } from './AppleEmoji';
+import { markStoryViewed } from './StoriesStrip';
+
+interface FloatingReactionBurst {
+  id: number;
+  emoji: string;
+}
 
 interface StoryViewerModalProps {
   stories: CampusPost[];
@@ -17,8 +37,12 @@ interface StoryViewerModalProps {
   onClose: () => void;
   onOpenAuthor: (uid: string) => void;
   onOpenComments: (post: CampusPost) => void;
+  onReactStory?: (post: CampusPost, reaction: ReactionType) => Promise<void>;
+  onReplyStory?: (post: CampusPost, text: string) => Promise<void>;
   onDeleteStory?: (post: CampusPost) => Promise<void>;
 }
+
+const STORY_QUICK_REACTIONS = REACTION_OPTIONS.slice(0, 6);
 
 export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
   stories,
@@ -29,15 +53,23 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
   onClose,
   onOpenAuthor,
   onOpenComments,
+  onReactStory,
+  onReplyStory,
   onDeleteStory,
 }) => {
   const [index, setIndex] = useState<number>(initialIndex ?? 0);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [replyText, setReplyText] = useState('');
+  const [sendingReply, setSendingReply] = useState(false);
+  const [replySentHint, setReplySentHint] = useState<string | null>(null);
+  const [bursts, setBursts] = useState<FloatingReactionBurst[]>([]);
 
   useEffect(() => {
     if (initialIndex !== null) {
       setIndex(initialIndex);
       setConfirmDelete(false);
+      setReplyText('');
+      setReplySentHint(null);
     }
   }, [initialIndex]);
 
@@ -47,6 +79,14 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
     }
     setConfirmDelete(false);
   }, [stories.length, index]);
+
+  const current = initialIndex !== null ? stories[index] : null;
+
+  useEffect(() => {
+    if (current?.id) {
+      markStoryViewed(current.id);
+    }
+  }, [current?.id]);
 
   useEffect(() => {
     if (initialIndex === null || stories.length === 0) return;
@@ -63,7 +103,39 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [initialIndex, stories.length, onClose]);
 
-  const current = initialIndex !== null ? stories[index] : null;
+  const spawnFloatingEmoji = (emoji: string) => {
+    const id = Date.now() + Math.random();
+    setBursts((prev) => [...prev.slice(-8), { id, emoji }]);
+    window.setTimeout(() => {
+      setBursts((prev) => prev.filter((b) => b.id !== id));
+    }, 950);
+  };
+
+  const handleTapEmoji = (reaction: ReactionType, emoji: string) => {
+    if (!current) return;
+    spawnFloatingEmoji(emoji);
+    void onReactStory?.(current, reaction);
+  };
+
+  const handleSendQuickReply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!current || !replyText.trim() || sendingReply) return;
+    setSendingReply(true);
+    try {
+      if (onReplyStory) {
+        await onReplyStory(current, replyText.trim());
+        setReplyText('');
+        setReplySentHint('Reply sent!');
+        window.setTimeout(() => setReplySentHint(null), 2000);
+      } else {
+        onClose();
+        onOpenComments(current);
+      }
+    } finally {
+      setSendingReply(false);
+    }
+  };
+
   const hasMedia = Boolean(current?.mediaAssetId || current?.externalVideoUrl);
   const isVideoStory = Boolean(
     current &&
@@ -75,6 +147,9 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
       onDeleteStory &&
       (isAdmin || (Boolean(currentUid) && current.authorUid === currentUid))
   );
+  const bgPreset = current?.bgStyle
+    ? POST_BG_PRESETS.find((b) => b.id === current.bgStyle)
+    : undefined;
 
   return (
     <AnimatePresence>
@@ -194,7 +269,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
               </div>
             </div>
 
-            {/* Story Media or Text Card (no overlapping exit transition to avoid audio echo) */}
+            {/* Story Media or Text Card */}
             <div className="flex-1 relative flex items-center justify-center overflow-hidden">
               {hasMedia ? (
                 <MediaRenderer
@@ -211,8 +286,16 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                   progressBarClassName="bottom-0 inset-x-0 z-30"
                 />
               ) : (
-                <div className="w-full h-full bg-gradient-to-br from-[#1877F2] via-[#1D4ED8] to-[#0E7490] flex flex-col items-center justify-center p-8 text-center">
-                  <p className="font-display text-2xl sm:text-3xl font-bold text-white leading-snug drop-shadow">
+                <div
+                  className={`w-full h-full ${
+                    bgPreset?.className || 'bg-gradient-to-br from-[#1877F2] via-[#1D4ED8] to-[#0E7490]'
+                  } flex flex-col items-center justify-center p-8 text-center`}
+                >
+                  <p
+                    className={`font-display text-2xl sm:text-3xl font-bold leading-snug drop-shadow ${
+                      bgPreset?.textClass || 'text-white'
+                    }`}
+                  >
                     <AppleEmojiText text={current.caption || current.feeling || 'Story'} />
                   </p>
                   {current.feeling && current.caption && (
@@ -222,6 +305,21 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                   )}
                 </div>
               )}
+
+              {/* Floating Reaction Bursts */}
+              <div className="pointer-events-none fixed sm:absolute bottom-24 right-8 z-40">
+                {bursts.map((burst) => (
+                  <motion.div
+                    key={burst.id}
+                    initial={{ opacity: 0, y: 10, scale: 0.6 }}
+                    animate={{ opacity: [0, 1, 1, 0], y: -110, scale: [0.6, 1.35, 1.1] }}
+                    transition={{ duration: 0.9, ease: 'easeOut' }}
+                    className="absolute bottom-0 right-0"
+                  >
+                    <AppleEmoji emoji={burst.emoji} sizeClassName="w-10 h-10 drop-shadow-xl" eager />
+                  </motion.div>
+                ))}
+              </div>
             </div>
 
             {/* Prev / Next Navigation Buttons */}
@@ -246,24 +344,69 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
               </>
             )}
 
-            {/* Bottom Caption + Quick Actions */}
-            <div className="relative z-20 p-4 bg-gradient-to-t from-black/85 via-black/50 to-transparent text-white space-y-2.5">
+            {/* Authentic Facebook Bottom Story Bar: Caption + Reply Input + Tap-to-React Emojis */}
+            <div className="relative z-20 p-3.5 bg-gradient-to-t from-black/90 via-black/65 to-transparent text-white space-y-2.5">
               {hasMedia && current.caption && (
-                <p className="text-xs sm:text-sm text-white/95 line-clamp-3 leading-relaxed">
+                <p className="text-xs sm:text-sm text-white/95 line-clamp-2 leading-relaxed px-1">
                   <AppleEmojiText text={current.caption} />
                 </p>
               )}
+
+              {replySentHint && (
+                <div className="text-center text-[11px] font-semibold text-emerald-300">
+                  {replySentHint}
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-1 overflow-x-auto no-scrollbar py-0.5">
+                {STORY_QUICK_REACTIONS.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleTapEmoji(item.id, item.emoji)}
+                    title={item.label}
+                    className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/25 hover:scale-110 active:scale-90 transition-all flex items-center justify-center shrink-0"
+                  >
+                    <AppleEmoji emoji={item.emoji} sizeClassName="w-6 h-6" eager />
+                  </button>
+                ))}
+              </div>
+
               <div className="flex items-center gap-2">
+                <form onSubmit={handleSendQuickReply} className="flex-1 flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={replyText}
+                    onChange={(e) => setReplyText(e.target.value)}
+                    maxLength={SCHEMA_LIMITS.commentMax}
+                    placeholder="Send a message..."
+                    className="flex-1 h-10 px-4 rounded-full bg-white/15 border border-white/25 text-xs sm:text-sm text-white placeholder:text-white/70 focus:outline-none focus:bg-black/50 focus:border-white/50"
+                  />
+                  {replyText.trim() && (
+                    <button
+                      type="submit"
+                      disabled={sendingReply}
+                      aria-label="Send story reply"
+                      className="w-10 h-10 rounded-full bg-[#1877F2] hover:bg-[#166FE5] text-white flex items-center justify-center shrink-0"
+                    >
+                      {sendingReply ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Send className="w-4 h-4" />
+                      )}
+                    </button>
+                  )}
+                </form>
+
                 <button
                   type="button"
                   onClick={() => {
                     onClose();
                     onOpenComments(current);
                   }}
-                  className="flex-1 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 backdrop-blur-xs"
+                  className="h-10 px-3 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-semibold shrink-0"
                 >
-                  <MessageCircle className="w-3.5 h-3.5" />
-                  Reply / Comment ({current.commentsCount})
+                  Comments ({current.commentsCount})
                 </button>
               </div>
             </div>

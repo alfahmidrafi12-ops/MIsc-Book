@@ -8,9 +8,11 @@ import {
   Copy,
   CornerUpLeft,
   ImagePlus,
+  Info,
   Loader2,
   MessageCircle,
   MoreHorizontal,
+  Palette,
   Search,
   Send,
   Smile,
@@ -21,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  CHAT_THEME_OPTIONS,
   ChatMessage,
   ChatReplyRef,
   ChatThread,
@@ -37,7 +40,9 @@ import {
   markChatThreadRead,
   matchesStudentSearch,
   sendDirectMessage,
+  setChatThreadTheme,
   subscribeChatMessages,
+  toggleChatMessageReaction,
 } from '../lib/campusService';
 import { compressImageFile, uploadImageAsset } from '../lib/mediaPipeline';
 import { getReadableErrorMessage } from '../lib/firebase';
@@ -75,6 +80,8 @@ interface MessagesViewProps {
   onToast: (message: string) => void;
 }
 
+const MESSAGE_QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '😡', '👍'];
+
 export const MessagesView: React.FC<MessagesViewProps> = ({
   currentStudent,
   students,
@@ -91,6 +98,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   onToast,
 }) => {
   const [search, setSearch] = useState('');
+  const [threadFilter, setThreadFilter] = useState<'all' | 'unread'>('all');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
@@ -109,6 +117,9 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
 
   const [replyTarget, setReplyTarget] = useState<ChatMessage | null>(null);
   const [actionMessage, setActionMessage] = useState<ChatMessage | null>(null);
+  const [reactPickerMsgId, setReactPickerMsgId] = useState<string | null>(null);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [updatingTheme, setUpdatingTheme] = useState(false);
   const [deletingAction, setDeletingAction] = useState<'me' | 'everyone' | null>(null);
   const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null);
 
@@ -158,7 +169,14 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   }, [threads, currentStudent.uid]);
 
   const orderedFriends = useMemo(() => {
-    const filtered = acceptedFriends.filter((f) => matchesStudentSearch(f, search));
+    const filtered = acceptedFriends.filter((f) => {
+      if (!matchesStudentSearch(f, search)) return false;
+      if (threadFilter === 'unread') {
+        const t = threadByPartnerUid[f.uid];
+        return Boolean(t && t.unreadByUid === currentStudent.uid && (t.unreadCount || 0) > 0);
+      }
+      return true;
+    });
     return [...filtered].sort((a, b) => {
       const ta = threadByPartnerUid[a.uid];
       const tb = threadByPartnerUid[b.uid];
@@ -167,7 +185,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
       if (msA !== msB) return msB - msA;
       return a.fullName.localeCompare(b.fullName);
     });
-  }, [acceptedFriends, search, threadByPartnerUid]);
+  }, [acceptedFriends, search, threadFilter, threadByPartnerUid, currentStudent.uid]);
 
   const activeFriend = useMemo(() => {
     if (!selectedFriendUid) return null;
@@ -178,6 +196,12 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
     ? getFriendshipPairId(currentStudent.uid, activeFriend.uid)
     : null;
   const activeThread = activeFriend ? threadByPartnerUid[activeFriend.uid] : undefined;
+  const activeTheme = useMemo(
+    () =>
+      CHAT_THEME_OPTIONS.find((t) => t.id === (activeThread?.themeId || 'classic')) ||
+      CHAT_THEME_OPTIONS[0],
+    [activeThread?.themeId]
+  );
 
   useEffect(() => {
     sendAttemptRef.current += 1;
@@ -186,6 +210,8 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
     setPendingPhoto(null);
     setReplyTarget(null);
     setActionMessage(null);
+    setReactPickerMsgId(null);
+    setInfoOpen(false);
   }, [activeFriend?.uid]);
 
   useEffect(() => {
@@ -264,6 +290,14 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
         (m) => !(m.deletedForUids && m.deletedForUids.includes(currentStudent.uid))
       ),
     [messages, currentStudent.uid]
+  );
+
+  const sharedMediaMessages = useMemo(
+    () =>
+      visibleMessages.filter(
+        (m) => !m.deletedForEveryone && Boolean(m.mediaAssetId)
+      ),
+    [visibleMessages]
   );
 
   const messageReceiptState = useMemo(() => {
@@ -471,6 +505,39 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
     }
   };
 
+  const handleToggleMessageReaction = async (msg: ChatMessage, emoji: string) => {
+    if (!activePairId || msg.deletedForEveryone) return;
+    setReactPickerMsgId(null);
+    try {
+      await toggleChatMessageReaction(
+        activePairId,
+        msg.id,
+        msg.reactions,
+        currentStudent.uid,
+        emoji
+      );
+    } catch (err) {
+      onToast(getReadableErrorMessage(err, 'Could not react to message.'));
+    }
+  };
+
+  const handleSelectTheme = async (themeId: string) => {
+    if (!activePairId || updatingTheme) return;
+    if (!activeThread) {
+      onToast('Send a first message before customizing the chat theme.');
+      return;
+    }
+    setUpdatingTheme(true);
+    try {
+      await setChatThreadTheme(activePairId, themeId);
+      onToast('Chat theme updated.');
+    } catch (err) {
+      onToast(getReadableErrorMessage(err, 'Could not change chat theme.'));
+    } finally {
+      setUpdatingTheme(false);
+    }
+  };
+
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     void handleSendText();
@@ -545,6 +612,34 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                 placeholder="Search friends or @username..."
                 className="w-full h-9 pl-9 pr-3.5 rounded-full bg-[#F0F2F5] text-xs sm:text-sm text-[#050505] placeholder:text-[#65676B] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#1877F2]/25"
               />
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setThreadFilter('all')}
+                className={`px-3 h-7 rounded-full text-xs font-semibold transition-colors ${
+                  threadFilter === 'all'
+                    ? 'bg-[#E7F3FF] text-[#1877F2]'
+                    : 'bg-[#F0F2F5] text-[#65676B] hover:text-[#050505]'
+                }`}
+              >
+                All
+              </button>
+              <button
+                type="button"
+                onClick={() => setThreadFilter('unread')}
+                className={`px-3 h-7 rounded-full text-xs font-semibold inline-flex items-center gap-1 transition-colors ${
+                  threadFilter === 'unread'
+                    ? 'bg-[#E7F3FF] text-[#1877F2]'
+                    : 'bg-[#F0F2F5] text-[#65676B] hover:text-[#050505]'
+                }`}
+              >
+                <span>Unread</span>
+                {totalUnreadCount > 0 && (
+                  <span className="font-mono-tabular">({totalUnreadCount})</span>
+                )}
+              </button>
             </div>
           </div>
 
@@ -835,14 +930,134 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => onOpenStudentProfile(activeFriend)}
-                  className="px-3 py-1.5 rounded-lg bg-[#F0F2F5] hover:bg-[#E4E6EB] text-xs font-semibold text-[#050505] shrink-0 transition-colors"
-                >
-                  View Profile
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setInfoOpen((v) => !v)}
+                    aria-label="Conversation info and themes"
+                    title="Chat theme & shared photos"
+                    className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
+                      infoOpen
+                        ? activeTheme.tintClass
+                        : 'bg-[#F0F2F5] hover:bg-[#E4E6EB] text-[#050505]'
+                    }`}
+                  >
+                    <Info className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenStudentProfile(activeFriend)}
+                    className="hidden sm:inline-flex px-3 py-1.5 rounded-lg bg-[#F0F2F5] hover:bg-[#E4E6EB] text-xs font-semibold text-[#050505] shrink-0 transition-colors"
+                  >
+                    View Profile
+                  </button>
+                </div>
               </header>
+
+              {/* Conversation Info, Theme Swatches & Shared Media Drawer */}
+              <AnimatePresence>
+                {infoOpen && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.16 }}
+                    className="border-b border-[#E4E6EB] bg-[#F7F8FA] overflow-hidden shrink-0"
+                  >
+                    <div className="p-3.5 sm:px-5 space-y-3.5 max-h-[45vh] overflow-y-auto">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <AssetImage
+                            src={activeFriend.avatarUrl}
+                            alt={activeFriend.fullName}
+                            className="w-10 h-10 rounded-full object-cover border border-[#E4E6EB] shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-[#050505] truncate">
+                              {activeFriend.fullName}
+                            </p>
+                            <p className="text-[11px] text-[#65676B] truncate">
+                              {activeFriend.gradeClass} · {activeFriend.schoolId}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onOpenStudentProfile(activeFriend)}
+                          className="px-3 py-1.5 rounded-lg bg-white border border-[#E4E6EB] hover:bg-[#F0F2F5] text-xs font-semibold text-[#050505] shrink-0"
+                        >
+                          Open Profile
+                        </button>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-[#65676B] flex items-center gap-1.5">
+                          <Palette className="w-3.5 h-3.5" style={{ color: activeTheme.accentHex }} />
+                          Chat Theme
+                        </p>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {CHAT_THEME_OPTIONS.map((t) => {
+                            const selected = activeTheme.id === t.id;
+                            return (
+                              <button
+                                key={t.id}
+                                type="button"
+                                disabled={updatingTheme}
+                                onClick={() => void handleSelectTheme(t.id)}
+                                title={t.label}
+                                className={`h-8 px-2.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 border transition-all ${
+                                  selected
+                                    ? `bg-white border-transparent ring-2 ${t.ringClass} text-[#050505]`
+                                    : 'bg-white border-[#E4E6EB] text-[#65676B] hover:border-slate-300'
+                                }`}
+                              >
+                                <span
+                                  className="w-3.5 h-3.5 rounded-full shrink-0"
+                                  style={{ backgroundColor: t.accentHex }}
+                                />
+                                <span>{t.label.split(' ')[0]}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-[#65676B]">
+                          Shared Media ({sharedMediaMessages.length})
+                        </p>
+                        {sharedMediaMessages.length === 0 ? (
+                          <p className="text-xs text-[#65676B]">
+                            Photos shared in this conversation will appear here.
+                          </p>
+                        ) : (
+                          <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5">
+                            {sharedMediaMessages.slice(-12).map((m) => (
+                              <div
+                                key={`shared-media-${m.id}`}
+                                className="aspect-square rounded-lg overflow-hidden bg-white border border-[#E4E6EB]"
+                              >
+                                <MediaRenderer
+                                  kind="photo"
+                                  mediaAssetId={m.mediaAssetId!}
+                                  alt="Shared media"
+                                  compact
+                                  onImageClick={(resolved) =>
+                                    onLightboxImage?.(
+                                      resolved,
+                                      `Shared in chat with ${activeFriend.fullName}`
+                                    )
+                                  }
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               {/* Message Feed */}
               <div className="flex-1 overflow-y-auto px-3 sm:px-5 py-4 space-y-1.5 bg-[#F0F2F5]/35">
@@ -921,6 +1136,11 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                       idx >= messageReceiptState.lastMineIdx;
                     const isHighlighted = highlightedMsgId === msg.id;
 
+                    const reactionEntries = msg.reactions
+                      ? Object.values(msg.reactions).filter(Boolean)
+                      : [];
+                    const uniqueReactionEmojis = Array.from(new Set(reactionEntries));
+
                     return (
                       <motion.div
                         key={msg.id}
@@ -932,28 +1152,41 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                         transition={{ duration: 0.14 }}
                         className={`group flex flex-col ${isMine ? 'items-end' : 'items-start'} ${
                           !isPrevSameSender && idx > 0 ? 'pt-2' : ''
-                        }`}
+                        } ${uniqueReactionEmojis.length > 0 ? 'pb-2' : ''}`}
                       >
                         <div
-                          className={`flex items-end gap-1.5 max-w-full ${
+                          className={`relative flex items-end gap-1.5 max-w-full ${
                             isMine ? 'flex-row' : 'flex-row-reverse'
                           }`}
                         >
-                          {/* Desktop Quick Actions (Reply / Menu) */}
-                          <div className="hidden sm:flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity pb-1 shrink-0">
+                          {/* Desktop Quick Actions (React / Reply / Menu) */}
+                          <div className="hidden sm:flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity pb-1 shrink-0 relative">
                             {!isUnsent && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setReplyTarget(msg);
-                                  draftInputRef.current?.focus();
-                                }}
-                                aria-label="Reply to message"
-                                title="Reply"
-                                className="w-7 h-7 rounded-full hover:bg-[#E4E6EB] text-[#65676B] hover:text-[#050505] flex items-center justify-center transition-colors"
-                              >
-                                <CornerUpLeft className="w-3.5 h-3.5" />
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setReactPickerMsgId((cur) => (cur === msg.id ? null : msg.id))
+                                  }
+                                  aria-label="React to message"
+                                  title="React"
+                                  className="w-7 h-7 rounded-full hover:bg-[#E4E6EB] text-[#65676B] hover:text-[#050505] flex items-center justify-center transition-colors"
+                                >
+                                  <Smile className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setReplyTarget(msg);
+                                    draftInputRef.current?.focus();
+                                  }}
+                                  aria-label="Reply to message"
+                                  title="Reply"
+                                  className="w-7 h-7 rounded-full hover:bg-[#E4E6EB] text-[#65676B] hover:text-[#050505] flex items-center justify-center transition-colors"
+                                >
+                                  <CornerUpLeft className="w-3.5 h-3.5" />
+                                </button>
+                              </>
                             )}
                             <button
                               type="button"
@@ -964,143 +1197,189 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                             >
                               <MoreHorizontal className="w-3.5 h-3.5" />
                             </button>
+
+                            {reactPickerMsgId === msg.id && !isUnsent && (
+                              <div
+                                className={`absolute bottom-full mb-1 ${
+                                  isMine ? 'right-0' : 'left-0'
+                                } z-30 bg-white border border-[#E4E6EB] rounded-full shadow-xl px-1.5 py-1 flex items-center gap-0.5`}
+                              >
+                                {MESSAGE_QUICK_REACTIONS.map((emoji) => {
+                                  const selected =
+                                    msg.reactions?.[currentStudent.uid] === emoji;
+                                  return (
+                                    <button
+                                      key={emoji}
+                                      type="button"
+                                      onClick={() => void handleToggleMessageReaction(msg, emoji)}
+                                      className={`w-8 h-8 rounded-full flex items-center justify-center hover:scale-125 transition-transform ${
+                                        selected ? 'bg-[#E7F3FF]' : ''
+                                      }`}
+                                    >
+                                      <AppleEmoji emoji={emoji} sizeClassName="w-5 h-5" eager />
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
                           </div>
 
-                          {/* Touch/Mouse Holdable Bubble */}
-                          <div
-                            onPointerDown={(e) => {
-                              if (e.button !== 0 && e.pointerType === 'mouse') return;
-                              startHoldTimer(msg, e.clientX, e.clientY);
-                            }}
-                            onPointerMove={(e) => {
-                              if (!pointerOriginRef.current) return;
-                              const dx = Math.abs(e.clientX - pointerOriginRef.current.x);
-                              const dy = Math.abs(e.clientY - pointerOriginRef.current.y);
-                              if (dx > 10 || dy > 10) clearHoldTimer();
-                            }}
-                            onPointerUp={clearHoldTimer}
-                            onPointerCancel={clearHoldTimer}
-                            onContextMenu={(e) => {
-                              e.preventDefault();
-                              clearHoldTimer();
-                              setActionMessage(msg);
-                            }}
-                            title="Press and hold for Reply & Delete options"
-                            className={`max-w-[82%] sm:max-w-[72%] overflow-hidden select-none sm:select-text transition-all ${
-                              isHighlighted ? 'ring-2 ring-[#1877F2] ring-offset-2' : ''
-                            } ${
-                              isUnsent
-                                ? `px-3.5 py-2 rounded-2xl border border-dashed text-xs italic flex items-center gap-1.5 shadow-2xs ${
-                                    isMine
-                                      ? 'border-[#1877F2]/35 bg-[#E7F3FF]/60 text-[#65676B]'
-                                      : 'border-[#E4E6EB] bg-white/80 text-[#65676B]'
-                                  }`
-                                : isJumboEmoji
-                                  ? 'px-1 py-0.5 bg-transparent'
-                                  : `${hasPhoto || msg.replyTo ? 'p-1.5 space-y-1.5' : 'px-3.5 py-2'} text-sm leading-relaxed break-words shadow-2xs ${
+                          {/* Touch/Mouse Holdable Bubble + Emoji Reactions Badge */}
+                          <div className="relative max-w-[82%] sm:max-w-[72%]">
+                            <div
+                              onPointerDown={(e) => {
+                                if (e.button !== 0 && e.pointerType === 'mouse') return;
+                                startHoldTimer(msg, e.clientX, e.clientY);
+                              }}
+                              onPointerMove={(e) => {
+                                if (!pointerOriginRef.current) return;
+                                const dx = Math.abs(e.clientX - pointerOriginRef.current.x);
+                                const dy = Math.abs(e.clientY - pointerOriginRef.current.y);
+                                if (dx > 10 || dy > 10) clearHoldTimer();
+                              }}
+                              onPointerUp={clearHoldTimer}
+                              onPointerCancel={clearHoldTimer}
+                              onContextMenu={(e) => {
+                                e.preventDefault();
+                                clearHoldTimer();
+                                setActionMessage(msg);
+                              }}
+                              title="Press and hold to react, reply, or delete"
+                              className={`overflow-hidden select-none sm:select-text transition-all ${
+                                isHighlighted ? 'ring-2 ring-[#1877F2] ring-offset-2' : ''
+                              } ${
+                                isUnsent
+                                  ? `px-3.5 py-2 rounded-2xl border border-dashed text-xs italic flex items-center gap-1.5 shadow-2xs ${
                                       isMine
-                                        ? `bg-[#1877F2] text-white ${mineRadius}`
-                                        : `bg-white border border-[#E4E6EB] text-[#050505] ${theirsRadius}`
+                                        ? 'border-[#1877F2]/35 bg-[#E7F3FF]/60 text-[#65676B]'
+                                        : 'border-[#E4E6EB] bg-white/80 text-[#65676B]'
                                     }`
-                            }`}
-                          >
-                            {isUnsent ? (
-                              <>
-                                <Ban className="w-3.5 h-3.5 shrink-0 opacity-75" />
-                                <span>
-                                  {isMine
-                                    ? 'You unsent a message'
-                                    : `${activeFriend.fullName.split(' ')[0]} unsent a message`}
-                                </span>
-                              </>
-                            ) : (
-                              <>
-                                {msg.replyTo && (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      if (!longPressTriggeredRef.current) {
-                                        handleJumpToReply(msg.replyTo!.messageId);
-                                      }
-                                    }}
-                                    className={`w-full text-left px-2.5 py-1.5 rounded-xl border-l-[3px] transition-colors ${
-                                      isMine
-                                        ? 'bg-white/15 border-white/85 text-white/95 hover:bg-white/20'
-                                        : 'bg-[#F0F2F5] border-[#1877F2] text-[#050505] hover:bg-[#E4E6EB]/75'
-                                    }`}
-                                  >
-                                    <p
-                                      className={`text-[10px] font-bold truncate ${
-                                        isMine ? 'text-white/90' : 'text-[#1877F2]'
-                                      }`}
-                                    >
-                                      {msg.replyTo.senderUid === currentStudent.uid
-                                        ? 'You'
-                                        : msg.replyTo.senderName}
-                                    </p>
-                                    <p
-                                      className={`text-[11px] truncate ${
-                                        isMine ? 'text-white/85' : 'text-[#65676B]'
-                                      }`}
-                                    >
-                                      {msg.replyTo.text ? (
-                                        <AppleEmojiText text={msg.replyTo.text} />
-                                      ) : msg.replyTo.hasPhoto ? (
-                                        'Photo'
-                                      ) : (
-                                        'Message'
-                                      )}
-                                    </p>
-                                  </button>
-                                )}
-                                {hasPhoto && msg.mediaAssetId && (
-                                  <div className="w-56 sm:w-64 max-w-full rounded-xl overflow-hidden bg-black/5">
-                                    <MediaRenderer
-                                      kind="photo"
-                                      mediaAssetId={msg.mediaAssetId}
-                                      alt="Chat photo attachment"
-                                      compact
-                                      onImageClick={(resolved) => {
-                                        if (longPressTriggeredRef.current) return;
-                                        onLightboxImage?.(
-                                          resolved,
-                                          isMine
-                                            ? `Photo sent to ${activeFriend.fullName}`
-                                            : `Photo from ${activeFriend.fullName}`
-                                        );
+                                  : isJumboEmoji
+                                    ? 'px-1 py-0.5 bg-transparent'
+                                    : `${hasPhoto || msg.replyTo ? 'p-1.5 space-y-1.5' : 'px-3.5 py-2'} text-sm leading-relaxed break-words shadow-2xs ${
+                                        isMine
+                                          ? `${activeTheme.bubbleClass} ${mineRadius}`
+                                          : `bg-white border border-[#E4E6EB] text-[#050505] ${theirsRadius}`
+                                      }`
+                              }`}
+                            >
+                              {isUnsent ? (
+                                <>
+                                  <Ban className="w-3.5 h-3.5 shrink-0 opacity-75" />
+                                  <span>
+                                    {isMine
+                                      ? 'You unsent a message'
+                                      : `${activeFriend.fullName.split(' ')[0]} unsent a message`}
+                                  </span>
+                                </>
+                              ) : (
+                                <>
+                                  {msg.replyTo && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        if (!longPressTriggeredRef.current) {
+                                          handleJumpToReply(msg.replyTo!.messageId);
+                                        }
                                       }}
-                                    />
-                                  </div>
-                                )}
-                                {hasText &&
-                                  (isJumboEmoji ? (
-                                    <div className="flex items-center gap-1 py-0.5">
-                                      {tokenizeAppleEmojiText(msg.text.trim())
-                                        .filter((t) => t.type === 'emoji')
-                                        .map((t, i) => (
-                                          <AppleEmoji
-                                            key={`${msg.id}-je-${i}`}
-                                            emoji={t.value}
-                                            sizeClassName={
-                                              pureEmojiCount === 1
-                                                ? 'w-12 h-12 sm:w-14 sm:h-14'
-                                                : 'w-9 h-9 sm:w-10 sm:h-10'
-                                            }
-                                            eager
-                                          />
-                                        ))}
-                                    </div>
-                                  ) : (
-                                    <p
-                                      className={
-                                        hasPhoto || msg.replyTo ? 'px-2 pb-1' : ''
-                                      }
+                                      className={`w-full text-left px-2.5 py-1.5 rounded-xl border-l-[3px] transition-colors ${
+                                        isMine
+                                          ? 'bg-white/15 border-white/85 text-white/95 hover:bg-white/20'
+                                          : 'bg-[#F0F2F5] border-[#1877F2] text-[#050505] hover:bg-[#E4E6EB]/75'
+                                      }`}
                                     >
-                                      <AppleEmojiText text={msg.text} />
-                                    </p>
-                                  ))}
-                              </>
+                                      <p
+                                        className={`text-[10px] font-bold truncate ${
+                                          isMine ? 'text-white/90' : 'text-[#1877F2]'
+                                        }`}
+                                      >
+                                        {msg.replyTo.senderUid === currentStudent.uid
+                                          ? 'You'
+                                          : msg.replyTo.senderName}
+                                      </p>
+                                      <p
+                                        className={`text-[11px] truncate ${
+                                          isMine ? 'text-white/85' : 'text-[#65676B]'
+                                        }`}
+                                      >
+                                        {msg.replyTo.text ? (
+                                          <AppleEmojiText text={msg.replyTo.text} />
+                                        ) : msg.replyTo.hasPhoto ? (
+                                          'Photo'
+                                        ) : (
+                                          'Message'
+                                        )}
+                                      </p>
+                                    </button>
+                                  )}
+                                  {hasPhoto && msg.mediaAssetId && (
+                                    <div className="w-56 sm:w-64 max-w-full rounded-xl overflow-hidden bg-black/5">
+                                      <MediaRenderer
+                                        kind="photo"
+                                        mediaAssetId={msg.mediaAssetId}
+                                        alt="Chat photo attachment"
+                                        compact
+                                        onImageClick={(resolved) => {
+                                          if (longPressTriggeredRef.current) return;
+                                          onLightboxImage?.(
+                                            resolved,
+                                            isMine
+                                              ? `Photo sent to ${activeFriend.fullName}`
+                                              : `Photo from ${activeFriend.fullName}`
+                                          );
+                                        }}
+                                      />
+                                    </div>
+                                  )}
+                                  {hasText &&
+                                    (isJumboEmoji ? (
+                                      <div className="flex items-center gap-1 py-0.5">
+                                        {tokenizeAppleEmojiText(msg.text.trim())
+                                          .filter((t) => t.type === 'emoji')
+                                          .map((t, i) => (
+                                            <AppleEmoji
+                                              key={`${msg.id}-je-${i}`}
+                                              emoji={t.value}
+                                              sizeClassName={
+                                                pureEmojiCount === 1
+                                                  ? 'w-12 h-12 sm:w-14 sm:h-14'
+                                                  : 'w-9 h-9 sm:w-10 sm:h-10'
+                                              }
+                                              eager
+                                            />
+                                          ))}
+                                      </div>
+                                    ) : (
+                                      <p
+                                        className={
+                                          hasPhoto || msg.replyTo ? 'px-2 pb-1' : ''
+                                        }
+                                      >
+                                        <AppleEmojiText text={msg.text} />
+                                      </p>
+                                    ))}
+                                </>
+                              )}
+                            </div>
+
+                            {!isUnsent && uniqueReactionEmojis.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setActionMessage(msg)}
+                                className={`absolute -bottom-2.5 ${
+                                  isMine ? 'right-2' : 'left-2'
+                                } px-1.5 py-0.5 rounded-full bg-white border border-[#E4E6EB] shadow-sm inline-flex items-center gap-0.5 text-[10px] font-bold text-[#65676B]`}
+                              >
+                                {uniqueReactionEmojis.slice(0, 3).map((em) => (
+                                  <AppleEmoji key={em} emoji={em} sizeClassName="w-3.5 h-3.5" eager />
+                                ))}
+                                {reactionEntries.length > 1 && (
+                                  <span className="font-mono-tabular pl-0.5">
+                                    {reactionEntries.length}
+                                  </span>
+                                )}
+                              </button>
                             )}
                           </div>
                         </div>
@@ -1293,7 +1572,8 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                       whileTap={{ scale: 0.94 }}
                       disabled={sending || preparingPhoto}
                       aria-label="Send message"
-                      className="w-11 h-11 rounded-full bg-[#1877F2] hover:bg-[#166FE5] text-white flex items-center justify-center disabled:opacity-45 transition-colors shrink-0"
+                      style={{ backgroundColor: activeTheme.accentHex }}
+                      className="w-11 h-11 rounded-full text-white flex items-center justify-center disabled:opacity-45 transition-opacity hover:opacity-95 shrink-0"
                     >
                       {sending ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -1309,12 +1589,13 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                       onClick={() => void handleSendText('👍')}
                       aria-label="Send quick thumbs up"
                       title="Send Like"
-                      className="w-11 h-11 rounded-full hover:bg-[#F0F2F5] text-[#1877F2] flex items-center justify-center disabled:opacity-45 transition-colors shrink-0"
+                      style={{ color: activeTheme.accentHex }}
+                      className="w-11 h-11 rounded-full hover:bg-[#F0F2F5] flex items-center justify-center disabled:opacity-45 transition-colors shrink-0"
                     >
                       {sending ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
                       ) : (
-                        <ThumbsUp className="w-5 h-5 fill-[#1877F2]" />
+                        <ThumbsUp className="w-5 h-5 fill-current" />
                       )}
                     </motion.button>
                   )}
@@ -1507,6 +1788,30 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                   <X className="w-4 h-4" />
                 </button>
               </div>
+
+              {!actionMessage.deletedForEveryone && (
+                <div className="px-4 pt-3 pb-1 flex items-center justify-between gap-1 bg-white">
+                  {MESSAGE_QUICK_REACTIONS.map((emoji) => {
+                    const selected =
+                      actionMessage.reactions?.[currentStudent.uid] === emoji;
+                    return (
+                      <button
+                        key={`sheet-react-${emoji}`}
+                        type="button"
+                        onClick={() => {
+                          void handleToggleMessageReaction(actionMessage, emoji);
+                          setActionMessage(null);
+                        }}
+                        className={`w-10 h-10 rounded-full flex items-center justify-center transition-transform hover:scale-110 active:scale-95 ${
+                          selected ? 'bg-[#E7F3FF] ring-1 ring-[#1877F2]/30' : 'hover:bg-[#F0F2F5]'
+                        }`}
+                      >
+                        <AppleEmoji emoji={emoji} sizeClassName="w-6 h-6" eager />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               <div className="p-2.5 space-y-1">
                 {!actionMessage.deletedForEveryone && (

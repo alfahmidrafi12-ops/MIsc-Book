@@ -1,19 +1,26 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
+  BarChart3,
   Check,
   Clapperboard,
   Globe,
   ImagePlus,
   Link as LinkIcon,
   Loader2,
+  MapPin,
+  Plus,
+  Search,
   Smile,
   Sparkles,
   Upload,
+  UserPlus,
+  Users,
   X,
 } from 'lucide-react';
 import {
+  POST_BG_PRESETS,
   PostKind,
   SCHEMA_LIMITS,
   StudentProfile,
@@ -38,9 +45,13 @@ interface CreatePostModalProps {
   initialKind?: PostKind;
   initialOpenFeeling?: boolean;
   student: StudentProfile;
+  allStudents?: StudentProfile[];
+  groupContext?: { id: string; name: string } | null;
   onClose: () => void;
   onPublished: (message: string) => void;
 }
+
+type ComposerSubView = 'main' | 'feeling' | 'tag' | 'location';
 
 const FB_FEELING_ITEMS: { emoji: string; label: string; value: string }[] = [
   { emoji: '😊', label: 'Feeling Happy', value: '😊 Feeling Happy' },
@@ -57,19 +68,42 @@ const FB_FEELING_ITEMS: { emoji: string; label: string; value: string }[] = [
   { emoji: '☕', label: 'Break Time', value: '☕ Break Time' },
 ];
 
+const CAMPUS_LOCATIONS: string[] = [
+  'Main Campus',
+  'Central Library',
+  'Computer Lab',
+  'Science Lab',
+  'Auditorium',
+  'Sports Ground',
+  'Student Canteen',
+  'Robotics Club Room',
+];
+
 export const CreatePostModal: React.FC<CreatePostModalProps> = ({
   open,
   initialKind = 'photo',
   initialOpenFeeling = false,
   student,
+  allStudents = [],
+  groupContext = null,
   onClose,
   onPublished,
 }) => {
   const [kind, setKind] = useState<PostKind>(initialKind === 'icon' ? 'text' : initialKind);
+  const [subView, setSubView] = useState<ComposerSubView>('main');
   const [caption, setCaption] = useState('');
   const [feeling, setFeeling] = useState('');
-  const [feelingPickerOpen, setFeelingPickerOpen] = useState(false);
+  const [bgStyle, setBgStyle] = useState('');
+  const [location, setLocation] = useState('');
+  const [customLocation, setCustomLocation] = useState('');
+  const [taggedUids, setTaggedUids] = useState<string[]>([]);
+  const [tagSearch, setTagSearch] = useState('');
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
+
+  // Poll builder state
+  const [pollEnabled, setPollEnabled] = useState(false);
+  const [pollQuestion, setPollQuestion] = useState('');
+  const [pollOptions, setPollOptions] = useState<string[]>(['', '']);
 
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState('');
@@ -114,9 +148,17 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
     attemptIdRef.current += 1;
     clearPhotoState();
     clearVideoState();
+    setSubView('main');
     setCaption('');
     setFeeling('');
-    setFeelingPickerOpen(false);
+    setBgStyle('');
+    setLocation('');
+    setCustomLocation('');
+    setTaggedUids([]);
+    setTagSearch('');
+    setPollEnabled(false);
+    setPollQuestion('');
+    setPollOptions(['', '']);
     setEmojiPickerOpen(false);
     setUploadProgress(null);
     setSubmitting(false);
@@ -127,7 +169,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
     if (open && !wasOpenRef.current) {
       resetForm();
       setKind(initialKind === 'icon' ? 'text' : initialKind);
-      setFeelingPickerOpen(initialOpenFeeling);
+      setSubView(initialOpenFeeling ? 'feeling' : 'main');
     } else if (!open && wasOpenRef.current) {
       resetForm();
     }
@@ -137,6 +179,37 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
   const handleRequestClose = () => {
     resetForm();
     onClose();
+  };
+
+  const classmates = useMemo(() => {
+    const q = tagSearch.trim().toLowerCase();
+    return allStudents
+      .filter((s) => s.uid !== student.uid)
+      .filter(
+        (s) =>
+          !q ||
+          s.fullName.toLowerCase().includes(q) ||
+          s.gradeClass.toLowerCase().includes(q) ||
+          s.schoolId.toLowerCase().includes(q)
+      );
+  }, [allStudents, student.uid, tagSearch]);
+
+  const taggedStudents = useMemo(
+    () =>
+      taggedUids
+        .map((uid) => allStudents.find((s) => s.uid === uid))
+        .filter((s): s is StudentProfile => Boolean(s)),
+    [taggedUids, allStudents]
+  );
+
+  const toggleTagUid = (uid: string) => {
+    setTaggedUids((prev) =>
+      prev.includes(uid)
+        ? prev.filter((id) => id !== uid)
+        : prev.length < 10
+          ? [...prev, uid]
+          : prev
+    );
   };
 
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -152,8 +225,9 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
     setPhotoFile(file);
     setPhotoPreview(URL.createObjectURL(file));
     setPhotoReady(false);
+    setBgStyle('');
+    setPollEnabled(false);
 
-    // Pre-compress immediately in background so clicking Post is instant
     const task = compressImageFile(file, { maxDim: 860, quality: 0.74 }).then((res) => {
       setPhotoReady(true);
       return res;
@@ -178,6 +252,8 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
     if (videoPreviewUrl) URL.revokeObjectURL(videoPreviewUrl);
     setVideoFile(file);
     setVideoPreviewUrl(URL.createObjectURL(file));
+    setBgStyle('');
+    setPollEnabled(false);
   };
 
   const handleInsertEmoji = (emoji: string) => {
@@ -200,12 +276,24 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
     });
   };
 
+  const validPollOptions = pollOptions
+    .map((o) => o.trim().slice(0, SCHEMA_LIMITS.pollOptionMax))
+    .filter(Boolean);
+
   const handlePublish = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
     const myAttempt = ++attemptIdRef.current;
     setError(null);
     setSubmitting(true);
+
+    const commonMeta = {
+      feeling,
+      location,
+      taggedUids: taggedStudents.map((s) => s.uid),
+      taggedNames: taggedStudents.map((s) => s.fullName),
+      ...(groupContext ? { groupId: groupContext.id, groupName: groupContext.name } : {}),
+    };
 
     try {
       if (kind === 'photo') {
@@ -218,7 +306,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
         await createCampusPost(student, {
           kind: 'photo',
           caption,
-          feeling,
+          ...commonMeta,
           inlineImageAsset: {
             kind: 'photo',
             dataUrl: compressed.dataUrl,
@@ -242,7 +330,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
             await createCampusPost(student, {
               kind: 'reel',
               caption,
-              feeling,
+              ...commonMeta,
               externalVideoUrl: result.streamUrl,
               videoSourceType: 'link',
             });
@@ -250,7 +338,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
             await createCampusPost(student, {
               kind: 'reel',
               caption,
-              feeling,
+              ...commonMeta,
               mediaAssetId: result.mediaAssetId,
               videoSourceType: 'upload',
             });
@@ -266,7 +354,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
           await createCampusPost(student, {
             kind: 'reel',
             caption,
-            feeling,
+            ...commonMeta,
             externalVideoUrl: externalVideoUrl.trim(),
             videoSourceType: sourceType,
           });
@@ -284,7 +372,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
           await createCampusPost(student, {
             kind: 'story',
             caption,
-            feeling,
+            ...commonMeta,
             inlineImageAsset: {
               kind: 'photo',
               dataUrl: compressed.dataUrl,
@@ -306,7 +394,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
               await createCampusPost(student, {
                 kind: 'story',
                 caption,
-                feeling,
+                ...commonMeta,
                 externalVideoUrl: result.streamUrl,
                 videoSourceType: 'link',
               });
@@ -314,7 +402,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
               await createCampusPost(student, {
                 kind: 'story',
                 caption,
-                feeling,
+                ...commonMeta,
                 mediaAssetId: result.mediaAssetId,
                 videoSourceType: 'upload',
               });
@@ -330,7 +418,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
             await createCampusPost(student, {
               kind: 'story',
               caption,
-              feeling,
+              ...commonMeta,
               externalVideoUrl: externalVideoUrl.trim(),
               videoSourceType: sourceType,
             });
@@ -342,24 +430,42 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
           await createCampusPost(student, {
             kind: 'story',
             caption,
-            feeling,
+            bgStyle,
+            ...commonMeta,
             videoSourceType: 'none',
           });
         }
         if (attemptIdRef.current !== myAttempt) return;
         onPublished('Story shared! Visible in Stories for 24 hours.');
       } else {
-        if (!caption.trim() && !feeling) {
-          throw new Error('Please write something before posting.');
+        if (pollEnabled) {
+          if (validPollOptions.length < 2) {
+            throw new Error('Please add at least 2 poll options.');
+          }
+          await createCampusPost(student, {
+            kind: 'text',
+            caption,
+            ...commonMeta,
+            pollQuestion: pollQuestion.trim() || caption.trim() || 'Campus Poll',
+            pollOptions: validPollOptions,
+            videoSourceType: 'none',
+          });
+          if (attemptIdRef.current !== myAttempt) return;
+          onPublished('Poll published to your feed.');
+        } else {
+          if (!caption.trim() && !feeling) {
+            throw new Error('Please write something before posting.');
+          }
+          await createCampusPost(student, {
+            kind: 'text',
+            caption,
+            bgStyle: caption.trim().length <= 180 ? bgStyle : '',
+            ...commonMeta,
+            videoSourceType: 'none',
+          });
+          if (attemptIdRef.current !== myAttempt) return;
+          onPublished('Post published.');
         }
-        await createCampusPost(student, {
-          kind: 'text',
-          caption,
-          feeling,
-          videoSourceType: 'none',
-        });
-        if (attemptIdRef.current !== myAttempt) return;
-        onPublished('Post published.');
       }
 
       resetForm();
@@ -380,7 +486,9 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
 
   const showPhotoSection = kind === 'photo' || (kind === 'story' && storyMediaMode === 'photo');
   const showVideoSection = kind === 'reel' || (kind === 'story' && storyMediaMode === 'video');
-  const isPureTextPost = !showPhotoSection && !showVideoSection;
+  const isPureTextPost = !showPhotoSection && !showVideoSection && !pollEnabled;
+  const activeBgPreset = POST_BG_PRESETS.find((b) => b.id === bgStyle) || POST_BG_PRESETS[0];
+  const hasColoredBg = Boolean(isPureTextPost && bgStyle && caption.length <= 180);
 
   const canSubmit = (() => {
     if (submitting) return false;
@@ -399,16 +507,24 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
       }
       return Boolean(caption.trim() || feeling);
     }
+    if (pollEnabled) {
+      return validPollOptions.length >= 2 && Boolean(pollQuestion.trim() || caption.trim());
+    }
     return Boolean(caption.trim() || feeling);
   })();
 
-  const modalTitle = feelingPickerOpen
-    ? 'How are you feeling?'
-    : kind === 'story'
-      ? 'Create story'
-      : kind === 'reel'
-        ? 'Create reel'
-        : 'Create post';
+  const modalTitle =
+    subView === 'feeling'
+      ? 'How are you feeling?'
+      : subView === 'tag'
+        ? 'Tag classmates'
+        : subView === 'location'
+          ? 'Check in'
+          : kind === 'story'
+            ? 'Create story'
+            : kind === 'reel'
+              ? 'Create reel'
+              : 'Create post';
 
   return (
     <AnimatePresence>
@@ -426,7 +542,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
             animate={{ y: 0, opacity: 1, scale: 1 }}
             exit={{ y: 20, opacity: 0, scale: 0.98 }}
             transition={{ type: 'spring', stiffness: 400, damping: 32 }}
-            className="w-full sm:max-w-[520px] bg-white rounded-t-3xl sm:rounded-2xl border border-[#CED0D4]/80 shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden"
+            className="w-full sm:max-w-[530px] bg-white rounded-t-3xl sm:rounded-2xl border border-[#CED0D4]/80 shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Mobile Drag Handle */}
@@ -434,10 +550,10 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
 
             {/* Authentic Facebook Centered Header */}
             <div className="relative px-4 py-3.5 border-b border-[#E4E6EB] flex items-center justify-center shrink-0">
-              {feelingPickerOpen && (
+              {subView !== 'main' && (
                 <button
                   type="button"
-                  onClick={() => setFeelingPickerOpen(false)}
+                  onClick={() => setSubView('main')}
                   aria-label="Back to post composer"
                   className="absolute left-3.5 w-9 h-9 rounded-full bg-[#E4E6EB] hover:bg-[#D8DADF] text-[#050505] flex items-center justify-center transition-colors"
                 >
@@ -457,14 +573,14 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
               </button>
             </div>
 
-            {feelingPickerOpen ? (
+            {subView === 'feeling' ? (
               <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] overflow-y-auto space-y-2">
                 {feeling && (
                   <button
                     type="button"
                     onClick={() => {
                       setFeeling('');
-                      setFeelingPickerOpen(false);
+                      setSubView('main');
                     }}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-[#F0F2F5] hover:bg-[#E4E6EB] text-xs font-semibold text-[#E41E3F] flex items-center justify-between transition-colors"
                   >
@@ -481,7 +597,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                         type="button"
                         onClick={() => {
                           setFeeling(item.value);
-                          setFeelingPickerOpen(false);
+                          setSubView('main');
                         }}
                         className={`min-h-[48px] px-3 py-2 rounded-xl flex items-center gap-2.5 text-left transition-colors ${
                           selected
@@ -501,13 +617,152 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                   })}
                 </div>
               </div>
+            ) : subView === 'tag' ? (
+              <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] overflow-y-auto space-y-3">
+                <div className="relative">
+                  <Search className="w-4 h-4 text-[#65676B] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="search"
+                    value={tagSearch}
+                    onChange={(e) => setTagSearch(e.target.value)}
+                    placeholder="Search classmates to tag..."
+                    className="w-full h-10 pl-9 pr-4 rounded-full bg-[#F0F2F5] text-sm text-[#050505] placeholder:text-[#65676B] focus:outline-none focus:ring-2 focus:ring-[#1877F2]/30"
+                  />
+                </div>
+                {taggedStudents.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {taggedStudents.map((t) => (
+                      <button
+                        key={t.uid}
+                        type="button"
+                        onClick={() => toggleTagUid(t.uid)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#E7F3FF] text-[#1877F2] text-xs font-semibold"
+                      >
+                        <span>{t.fullName}</span>
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="space-y-1 max-h-72 overflow-y-auto">
+                  {classmates.map((person) => {
+                    const checked = taggedUids.includes(person.uid);
+                    return (
+                      <button
+                        key={person.uid}
+                        type="button"
+                        onClick={() => toggleTagUid(person.uid)}
+                        className={`w-full min-h-[48px] px-2.5 py-2 rounded-xl flex items-center gap-3 text-left transition-colors ${
+                          checked ? 'bg-[#E7F3FF]' : 'hover:bg-[#F0F2F5]'
+                        }`}
+                      >
+                        <AssetImage
+                          src={person.avatarUrl}
+                          alt={person.fullName}
+                          className="w-9 h-9 rounded-full object-cover border border-[#E4E6EB]"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-semibold text-[#050505] truncate">
+                            {person.fullName}
+                          </p>
+                          <p className="text-xs text-[#65676B] truncate">{person.gradeClass}</p>
+                        </div>
+                        <span
+                          className={`w-5 h-5 rounded-md border flex items-center justify-center ${
+                            checked
+                              ? 'bg-[#1877F2] border-[#1877F2] text-white'
+                              : 'border-[#CED0D4] bg-white'
+                          }`}
+                        >
+                          {checked && <Check className="w-3.5 h-3.5" />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                  {classmates.length === 0 && (
+                    <p className="text-center text-xs text-[#65676B] py-6">
+                      No classmates match that search.
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSubView('main')}
+                  className="w-full h-10 rounded-lg bg-[#1877F2] text-white text-sm font-semibold hover:bg-[#166FE5]"
+                >
+                  Done ({taggedStudents.length} tagged)
+                </button>
+              </div>
+            ) : subView === 'location' ? (
+              <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] overflow-y-auto space-y-3">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (customLocation.trim()) {
+                      setLocation(customLocation.trim().slice(0, SCHEMA_LIMITS.locationMax));
+                      setSubView('main');
+                    }
+                  }}
+                  className="flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    value={customLocation}
+                    onChange={(e) => setCustomLocation(e.target.value)}
+                    maxLength={SCHEMA_LIMITS.locationMax}
+                    placeholder="Type a campus spot or city..."
+                    className="flex-1 h-10 px-3.5 rounded-xl bg-[#F0F2F5] text-sm text-[#050505] focus:outline-none focus:ring-2 focus:ring-[#1877F2]/30"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!customLocation.trim()}
+                    className="h-10 px-4 rounded-xl bg-[#1877F2] text-white text-xs font-semibold disabled:opacity-50"
+                  >
+                    Set
+                  </button>
+                </form>
+                {location && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLocation('');
+                      setSubView('main');
+                    }}
+                    className="w-full px-3.5 py-2 rounded-xl bg-[#F0F2F5] hover:bg-[#E4E6EB] text-xs font-semibold text-[#E41E3F] flex items-center justify-between"
+                  >
+                    <span>Remove check-in ({location})</span>
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+                <div className="space-y-1">
+                  {CAMPUS_LOCATIONS.map((spot) => (
+                    <button
+                      key={spot}
+                      type="button"
+                      onClick={() => {
+                        setLocation(spot);
+                        setSubView('main');
+                      }}
+                      className={`w-full min-h-[44px] px-3 py-2 rounded-xl flex items-center gap-3 text-left transition-colors ${
+                        location === spot ? 'bg-[#E7F3FF]' : 'hover:bg-[#F0F2F5]'
+                      }`}
+                    >
+                      <span className="w-8 h-8 rounded-full bg-rose-50 text-[#F5533D] flex items-center justify-center shrink-0">
+                        <MapPin className="w-4 h-4" />
+                      </span>
+                      <span className="text-sm font-semibold text-[#050505] flex-1">{spot}</span>
+                      {location === spot && <Check className="w-4 h-4 text-[#1877F2]" />}
+                    </button>
+                  ))}
+                </div>
+              </div>
             ) : (
               <form
                 onSubmit={handlePublish}
                 className="flex flex-col flex-1 min-h-0"
               >
                 <div className="px-4 pt-3.5 pb-3 overflow-y-auto space-y-3 flex-1 min-h-0">
-                  {/* Author Header Row (Facebook Identity + Audience Box) */}
+                  {/* Author Header Row (Facebook Identity + Context + Audience) */}
                   <div className="flex items-center gap-3">
                     <AssetImage
                       src={student.avatarUrl}
@@ -523,18 +778,55 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                             is{' '}
                             <button
                               type="button"
-                              onClick={() => setFeelingPickerOpen(true)}
+                              onClick={() => setSubView('feeling')}
                               className="font-semibold hover:underline inline-flex items-center gap-1"
                             >
                               <AppleEmojiText text={feeling} />
                             </button>
                           </span>
                         )}
+                        {taggedStudents.length > 0 && (
+                          <span className="font-normal text-[#050505]">
+                            with{' '}
+                            <button
+                              type="button"
+                              onClick={() => setSubView('tag')}
+                              className="font-semibold hover:underline"
+                            >
+                              {taggedStudents.length === 1
+                                ? taggedStudents[0].fullName
+                                : `${taggedStudents[0].fullName} and ${taggedStudents.length - 1} ${
+                                    taggedStudents.length - 1 === 1 ? 'other' : 'others'
+                                  }`}
+                            </button>
+                          </span>
+                        )}
+                        {location && (
+                          <span className="font-normal text-[#050505]">
+                            at{' '}
+                            <button
+                              type="button"
+                              onClick={() => setSubView('location')}
+                              className="font-semibold hover:underline"
+                            >
+                              {location}
+                            </button>
+                          </span>
+                        )}
                       </p>
-                      <div className="mt-0.5 flex items-center gap-1.5">
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                         <span className="inline-flex items-center gap-1 rounded-md bg-[#E4E6EB] px-2 py-0.5 text-[11px] font-semibold text-[#050505]">
-                          <Globe className="w-3 h-3" />
-                          <span>Campus</span>
+                          {groupContext ? (
+                            <>
+                              <Users className="w-3 h-3" />
+                              <span className="truncate max-w-[160px]">{groupContext.name}</span>
+                            </>
+                          ) : (
+                            <>
+                              <Globe className="w-3 h-3" />
+                              <span>Campus</span>
+                            </>
+                          )}
                         </span>
                         {kind === 'story' && (
                           <span className="inline-flex items-center gap-1 rounded-md bg-[#E7F3FF] px-2 py-0.5 text-[11px] font-semibold text-[#1877F2]">
@@ -581,38 +873,84 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                     </div>
                   )}
 
-                  {/* Borderless Facebook Textarea */}
+                  {/* Borderless or Colored-Background Facebook Composer Box */}
                   <div className="relative">
-                    <textarea
-                      ref={textareaRef}
-                      id="post-caption"
-                      rows={isPureTextPost ? 4 : 2}
-                      value={caption}
-                      onChange={(e) => setCaption(e.target.value)}
-                      maxLength={SCHEMA_LIMITS.captionMax}
-                      placeholder={
-                        kind === 'story'
-                          ? `Add text to your story, ${firstName}...`
-                          : kind === 'reel'
-                            ? `Describe your reel, ${firstName}...`
-                            : `What's on your mind, ${firstName}?`
-                      }
-                      className={`w-full bg-transparent text-[#050505] placeholder:text-[#65676B] focus:outline-none resize-none leading-relaxed ${
-                        isPureTextPost && caption.length < 110
-                          ? 'text-[19px] sm:text-[21px]'
-                          : 'text-[15px]'
-                      }`}
-                    />
-                    <div className="flex items-center justify-between pt-1">
-                      <span className="text-[11px] font-mono-tabular text-[#65676B]">
-                        {caption.length > 0 ? `${caption.length}/${SCHEMA_LIMITS.captionMax}` : ''}
-                      </span>
+                    {hasColoredBg ? (
+                      <div
+                        className={`rounded-2xl ${activeBgPreset.className} min-h-[210px] px-6 py-8 flex items-center justify-center shadow-inner transition-colors`}
+                      >
+                        <textarea
+                          ref={textareaRef}
+                          id="post-caption"
+                          rows={4}
+                          value={caption}
+                          onChange={(e) => setCaption(e.target.value)}
+                          maxLength={SCHEMA_LIMITS.captionMax}
+                          placeholder={`What's on your mind, ${firstName}?`}
+                          className={`w-full bg-transparent text-center font-bold text-[22px] sm:text-[24px] leading-snug focus:outline-none resize-none ${activeBgPreset.textClass} placeholder:opacity-75`}
+                        />
+                      </div>
+                    ) : (
+                      <textarea
+                        ref={textareaRef}
+                        id="post-caption"
+                        rows={isPureTextPost ? 4 : 2}
+                        value={caption}
+                        onChange={(e) => setCaption(e.target.value)}
+                        maxLength={SCHEMA_LIMITS.captionMax}
+                        placeholder={
+                          kind === 'story'
+                            ? `Add text to your story, ${firstName}...`
+                            : kind === 'reel'
+                              ? `Describe your reel, ${firstName}...`
+                              : pollEnabled
+                                ? `Add a note about this poll (optional)...`
+                                : `What's on your mind, ${firstName}?`
+                        }
+                        className={`w-full bg-transparent text-[#050505] placeholder:text-[#65676B] focus:outline-none resize-none leading-relaxed ${
+                          isPureTextPost && caption.length < 110
+                            ? 'text-[19px] sm:text-[21px]'
+                            : 'text-[15px]'
+                        }`}
+                      />
+                    )}
+
+                    {/* Aa Background Color Palette + Emoji Trigger */}
+                    <div className="flex items-center justify-between gap-2 pt-1.5">
+                      {isPureTextPost && caption.length <= 180 ? (
+                        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+                          <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#F7B125] via-[#F33E58] to-[#1877F2] text-white text-[11px] font-bold flex items-center justify-center shrink-0 shadow-2xs">
+                            Aa
+                          </span>
+                          {POST_BG_PRESETS.map((preset) => (
+                            <button
+                              key={preset.id || 'plain'}
+                              type="button"
+                              onClick={() => setBgStyle(preset.id)}
+                              title={preset.label}
+                              aria-label={preset.label}
+                              className={`w-6 h-6 rounded-lg shrink-0 transition-transform ${
+                                preset.swatchClass
+                              } ${
+                                bgStyle === preset.id
+                                  ? 'ring-2 ring-offset-1 ring-[#1877F2] scale-110'
+                                  : 'hover:scale-105'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-[11px] font-mono-tabular text-[#65676B]">
+                          {caption.length > 0 ? `${caption.length}/${SCHEMA_LIMITS.captionMax}` : ''}
+                        </span>
+                      )}
+
                       <button
                         type="button"
                         onClick={() => setEmojiPickerOpen((prev) => !prev)}
                         aria-label="Insert Apple emoji"
                         title="Insert iOS emoji"
-                        className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
+                        className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors ${
                           emojiPickerOpen
                             ? 'bg-[#E7F3FF] text-[#1877F2]'
                             : 'text-[#65676B] hover:bg-[#F0F2F5] hover:text-[#050505]'
@@ -640,6 +978,76 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                       </motion.div>
                     )}
                   </AnimatePresence>
+
+                  {/* Facebook Poll Builder */}
+                  {pollEnabled && kind === 'text' && (
+                    <div className="rounded-xl border border-[#CED0D4] p-3 bg-[#F7F8FA] space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-[#050505] inline-flex items-center gap-1.5">
+                          <BarChart3 className="w-4 h-4 text-[#1877F2]" />
+                          Campus Poll
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPollEnabled(false);
+                            setPollQuestion('');
+                            setPollOptions(['', '']);
+                          }}
+                          className="text-xs font-semibold text-[#65676B] hover:text-[#E41E3F]"
+                        >
+                          Remove Poll
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        value={pollQuestion}
+                        onChange={(e) => setPollQuestion(e.target.value)}
+                        maxLength={SCHEMA_LIMITS.pollQuestionMax}
+                        placeholder="Ask a question..."
+                        className="w-full h-10 px-3 rounded-lg bg-white border border-[#CED0D4] text-sm font-medium text-[#050505] focus:outline-none focus:border-[#1877F2]"
+                      />
+                      <div className="space-y-1.5">
+                        {pollOptions.map((opt, idx) => (
+                          <div key={idx} className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={opt}
+                              onChange={(e) => {
+                                const next = [...pollOptions];
+                                next[idx] = e.target.value;
+                                setPollOptions(next);
+                              }}
+                              maxLength={SCHEMA_LIMITS.pollOptionMax}
+                              placeholder={`Option ${idx + 1}`}
+                              className="flex-1 h-9 px-3 rounded-lg bg-white border border-[#CED0D4] text-sm text-[#050505] focus:outline-none focus:border-[#1877F2]"
+                            />
+                            {pollOptions.length > 2 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPollOptions((prev) => prev.filter((_, i) => i !== idx))
+                                }
+                                aria-label="Remove option"
+                                className="w-9 h-9 rounded-lg hover:bg-[#E4E6EB] text-[#65676B] flex items-center justify-center"
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                        {pollOptions.length < 4 && (
+                          <button
+                            type="button"
+                            onClick={() => setPollOptions((prev) => [...prev, ''])}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#1877F2] hover:underline px-1 pt-0.5"
+                          >
+                            <Plus className="w-3.5 h-3.5" /> Add option
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Framed Photo Attachment Box */}
                   {showPhotoSection && (
@@ -855,74 +1263,128 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
 
                 {/* Facebook Bottom Dock: "Add to your post" + Full-Width Post CTA */}
                 <div className="px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-4 border-t border-[#F0F2F5] bg-white space-y-3 shrink-0">
-                  <div className="rounded-xl border border-[#CED0D4] px-3.5 py-2 flex items-center justify-between gap-2 shadow-2xs">
-                    <span className="text-[13.5px] font-semibold text-[#050505]">
+                  <div className="rounded-xl border border-[#CED0D4] px-3 py-1.5 flex items-center justify-between gap-2 shadow-2xs">
+                    <span className="text-[13px] font-semibold text-[#050505] shrink-0">
                       Add to your post
                     </span>
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-0.5">
                       <button
                         type="button"
                         onClick={() => {
                           setKind('photo');
+                          setPollEnabled(false);
+                          setBgStyle('');
                           setError(null);
                         }}
                         title="Photo"
                         aria-label="Add Photo"
-                        className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${
+                        className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
                           kind === 'photo'
                             ? 'bg-emerald-50 ring-1 ring-[#45BD62]/40'
                             : 'hover:bg-[#F0F2F5]'
                         }`}
                       >
-                        <ImagePlus className="w-5 h-5 text-[#45BD62]" />
+                        <ImagePlus className="w-[18px] h-[18px] text-[#45BD62]" />
                       </button>
 
                       <button
                         type="button"
                         onClick={() => {
                           setKind('reel');
+                          setPollEnabled(false);
+                          setBgStyle('');
                           setError(null);
                         }}
                         title="Video / Reel"
                         aria-label="Add Video or Reel"
-                        className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${
+                        className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
                           kind === 'reel'
                             ? 'bg-rose-50 ring-1 ring-[#F3425F]/40'
                             : 'hover:bg-[#F0F2F5]'
                         }`}
                       >
-                        <Clapperboard className="w-5 h-5 text-[#F3425F]" />
+                        <Clapperboard className="w-[18px] h-[18px] text-[#F3425F]" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setSubView('tag')}
+                        title="Tag Classmates"
+                        aria-label="Tag Classmates"
+                        className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
+                          taggedUids.length > 0
+                            ? 'bg-[#E7F3FF] ring-1 ring-[#1877F2]/40'
+                            : 'hover:bg-[#F0F2F5]'
+                        }`}
+                      >
+                        <UserPlus className="w-[18px] h-[18px] text-[#1877F2]" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setSubView('feeling')}
+                        title="Feeling / Activity"
+                        aria-label="Add Feeling or Activity"
+                        className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
+                          feeling
+                            ? 'bg-amber-50 ring-1 ring-[#F7B928]/40'
+                            : 'hover:bg-[#F0F2F5]'
+                        }`}
+                      >
+                        <Smile className="w-[18px] h-[18px] text-[#F7B928]" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setSubView('location')}
+                        title="Check in"
+                        aria-label="Check in location"
+                        className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
+                          location
+                            ? 'bg-rose-50 ring-1 ring-[#F5533D]/40'
+                            : 'hover:bg-[#F0F2F5]'
+                        }`}
+                      >
+                        <MapPin className="w-[18px] h-[18px] text-[#F5533D]" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          clearPhotoState();
+                          clearVideoState();
+                          setKind('text');
+                          setBgStyle('');
+                          setPollEnabled((prev) => !prev);
+                          setError(null);
+                        }}
+                        title="Poll"
+                        aria-label="Create Poll"
+                        className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
+                          pollEnabled
+                            ? 'bg-teal-50 ring-1 ring-teal-500/40'
+                            : 'hover:bg-[#F0F2F5]'
+                        }`}
+                      >
+                        <BarChart3 className="w-[18px] h-[18px] text-teal-600" />
                       </button>
 
                       <button
                         type="button"
                         onClick={() => {
                           setKind('story');
+                          setPollEnabled(false);
                           setError(null);
                         }}
                         title="24h Story"
                         aria-label="Create 24h Story"
-                        className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${
+                        className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors ${
                           kind === 'story'
                             ? 'bg-[#E7F3FF] ring-1 ring-[#1877F2]/40'
                             : 'hover:bg-[#F0F2F5]'
                         }`}
                       >
-                        <Sparkles className="w-5 h-5 text-[#1877F2]" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setFeelingPickerOpen(true)}
-                        title="Feeling / Activity"
-                        aria-label="Add Feeling or Activity"
-                        className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${
-                          feeling
-                            ? 'bg-amber-50 ring-1 ring-[#F7B928]/40'
-                            : 'hover:bg-[#F0F2F5]'
-                        }`}
-                      >
-                        <Smile className="w-5 h-5 text-[#F7B928]" />
+                        <Sparkles className="w-[18px] h-[18px] text-[#1877F2]" />
                       </button>
                     </div>
                   </div>

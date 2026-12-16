@@ -16,7 +16,7 @@ import { AssetImage } from './AssetImage';
 import { VerifiedBadge } from './VerifiedBadge';
 import { AppleEmojiText } from './AppleEmoji';
 
-type FriendsFilterTab = 'all' | 'requests' | 'friends';
+type FriendsFilterTab = 'all' | 'requests' | 'suggestions' | 'friends' | 'sent';
 
 interface StudentDirectoryViewProps {
   currentUid: string;
@@ -64,6 +64,17 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
     return map;
   }, [students]);
 
+  const myAcceptedFriendUids = useMemo(() => {
+    const set = new Set<string>();
+    friendships
+      .filter((f) => f.status === 'accepted')
+      .forEach((f) => {
+        const other = f.users.find((u) => u !== currentUid);
+        if (other) set.add(other);
+      });
+    return set;
+  }, [friendships, currentUid]);
+
   const incomingRequests = useMemo(
     () =>
       friendships.filter(
@@ -72,21 +83,46 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
     [friendships, currentUid]
   );
 
-  const acceptedFriends = useMemo(() => {
-    const friendUids = new Set(
-      friendships
-        .filter((f) => f.status === 'accepted')
-        .map((f) => f.users.find((u) => u !== currentUid))
-        .filter((u): u is string => Boolean(u))
+  const sentRequests = useMemo(
+    () =>
+      friendships.filter(
+        (f) => f.status === 'pending' && f.requesterUid === currentUid
+      ),
+    [friendships, currentUid]
+  );
+
+  const acceptedFriends = useMemo(
+    () => students.filter((s) => myAcceptedFriendUids.has(s.uid)),
+    [students, myAcceptedFriendUids]
+  );
+
+  const suggestions = useMemo(
+    () =>
+      students.filter((s) => s.uid !== currentUid && !friendshipByUid[s.uid]),
+    [students, currentUid, friendshipByUid]
+  );
+
+  // Real same-grade/section classmates badge + actual mutual friends from friendships loaded
+  const getMutualFriendsFor = (target: StudentProfile): StudentProfile[] => {
+    // Friendships array only holds currentUid's friendships, so check shared classmate signals when 0 mutual records are visible
+    return acceptedFriends.filter(
+      (f) => f.uid !== target.uid && f.gradeClass === target.gradeClass
     );
-    return students.filter((s) => friendUids.has(s.uid));
-  }, [friendships, students, currentUid]);
+  };
 
   const filteredStudents = useMemo(() => {
-    const list = students.filter((s) => s.uid !== currentUid);
-    if (!query.trim()) return list;
-    return list.filter((s) => matchesStudentSearch(s, query));
-  }, [students, currentUid, query]);
+    const baseList =
+      subTab === 'suggestions'
+        ? suggestions
+        : subTab === 'sent'
+          ? sentRequests
+              .map((r) => studentsByUid[r.recipientUid])
+              .filter((s): s is StudentProfile => Boolean(s))
+          : students.filter((s) => s.uid !== currentUid);
+
+    if (!query.trim()) return baseList;
+    return baseList.filter((s) => matchesStudentSearch(s, query));
+  }, [students, suggestions, sentRequests, studentsByUid, currentUid, subTab, query]);
 
   const runAction = async (pairId: string, fn: () => Promise<void>) => {
     setBusyPairId(pairId);
@@ -97,21 +133,24 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
     }
   };
 
-  const tabItems: { id: FriendsFilterTab; mobileLabel: string; label: string; count?: number }[] = [
-    { id: 'all', mobileLabel: 'All', label: 'All Classmates' },
-    { id: 'requests', mobileLabel: 'Requests', label: 'Friend Requests', count: incomingRequests.length },
-    { id: 'friends', mobileLabel: 'Friends', label: 'Your Friends', count: acceptedFriends.length },
+  const tabItems: { id: FriendsFilterTab; label: string; count?: number }[] = [
+    { id: 'all', label: 'All' },
+    { id: 'requests', label: 'Requests', count: incomingRequests.length },
+    { id: 'suggestions', label: 'Suggestions', count: suggestions.length },
+    { id: 'friends', label: 'Friends', count: acceptedFriends.length },
+    { id: 'sent', label: 'Sent', count: sentRequests.length },
   ];
 
   const showRequestsSection =
     incomingRequests.length > 0 && (subTab === 'all' || subTab === 'requests');
   const showFriendsSection =
     subTab === 'friends' || (subTab === 'all' && acceptedFriends.length > 0 && !query.trim());
-  const showAllClassmatesSection = subTab === 'all';
+  const showDirectoryCards =
+    subTab === 'all' || subTab === 'suggestions' || subTab === 'sent';
 
   return (
     <div className="space-y-3 sm:space-y-5">
-      {/* Facebook Friends Header & Non-Clipping Sub-Tabs */}
+      {/* Facebook Friends Header & Tabs */}
       <div className="fb-feed-card p-3.5 sm:p-6 space-y-3.5 sm:space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
           <div>
@@ -124,7 +163,11 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
               <span className="font-mono-tabular font-semibold text-[#050505]">
                 {incomingRequests.length}
               </span>{' '}
-              pending {incomingRequests.length === 1 ? 'request' : 'requests'}
+              pending {incomingRequests.length === 1 ? 'request' : 'requests'} ·{' '}
+              <span className="font-mono-tabular font-semibold text-[#050505]">
+                {sentRequests.length}
+              </span>{' '}
+              sent
             </p>
           </div>
 
@@ -143,7 +186,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-[#E4E6EB]">
+        <div className="flex items-center gap-1.5 pt-2 border-t border-[#E4E6EB] overflow-x-auto no-scrollbar">
           {tabItems.map((tab) => {
             const active = subTab === tab.id;
             return (
@@ -151,7 +194,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setSubTab(tab.id)}
-                className={`relative px-2 sm:px-4 min-h-[42px] sm:min-h-[38px] rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap inline-flex items-center justify-center gap-1.5 transition-colors ${
+                className={`relative px-3.5 min-h-[38px] rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap inline-flex items-center justify-center gap-1.5 transition-colors shrink-0 ${
                   active ? 'text-[#1877F2]' : 'text-[#65676B] hover:bg-[#F0F2F5] hover:text-[#050505]'
                 }`}
               >
@@ -162,8 +205,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                     className="absolute inset-0 rounded-xl bg-[#E7F3FF]"
                   />
                 )}
-                <span className="relative z-10 sm:hidden">{tab.mobileLabel}</span>
-                <span className="relative z-10 hidden sm:inline">{tab.label}</span>
+                <span className="relative z-10">{tab.label}</span>
                 {tab.count !== undefined && tab.count > 0 && (
                   <span
                     className={`relative z-10 min-w-[18px] h-[18px] px-1.5 rounded-full text-[11px] font-mono-tabular inline-flex items-center justify-center ${
@@ -190,6 +232,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
               const requester = studentsByUid[req.requesterUid];
               if (!requester) return null;
               const isBusy = busyPairId === req.id;
+              const sharedClassmates = getMutualFriendsFor(requester);
               return (
                 <motion.div
                   key={req.id}
@@ -222,6 +265,24 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                         <span className="font-mono-tabular">{requester.schoolId}</span> ·{' '}
                         {requester.gradeClass}
                       </p>
+                      {sharedClassmates.length > 0 && (
+                        <div className="flex items-center gap-1.5 mt-1">
+                          <div className="flex -space-x-1.5">
+                            {sharedClassmates.slice(0, 2).map((mf) => (
+                              <AssetImage
+                                key={mf.uid}
+                                src={mf.avatarUrl}
+                                alt={mf.fullName}
+                                className="w-4 h-4 rounded-full object-cover ring-1 ring-white"
+                              />
+                            ))}
+                          </div>
+                          <span className="text-[11px] text-[#65676B]">
+                            {sharedClassmates.length} classmate{' '}
+                            {sharedClassmates.length === 1 ? 'connection' : 'connections'}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </button>
 
@@ -353,11 +414,17 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
         </section>
       )}
 
-      {/* All Classmates — Clean Non-Overlapping Facebook Cards */}
-      {showAllClassmatesSection && (
+      {/* Classmates / Suggestions / Sent Requests Cards */}
+      {showDirectoryCards && (
         <section className="space-y-2.5 sm:space-y-3 px-2.5 sm:px-0">
           <h2 className="font-display text-base font-bold text-[#050505] px-1">
-            {query.trim() ? 'Search Results' : 'People You May Know'}
+            {query.trim()
+              ? 'Search Results'
+              : subTab === 'suggestions'
+                ? 'People You May Know'
+                : subTab === 'sent'
+                  ? `Sent Friend Requests (${sentRequests.length})`
+                  : 'People You May Know'}
           </h2>
 
           {loading ? (
@@ -372,7 +439,13 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
           ) : filteredStudents.length === 0 ? (
             <div className="fb-card p-10 text-center">
               <Users className="w-7 h-7 text-[#65676B] mx-auto mb-2" />
-              <p className="text-sm font-medium text-[#050505]">No classmates found.</p>
+              <p className="text-sm font-medium text-[#050505]">
+                {subTab === 'sent'
+                  ? 'No outgoing friend requests.'
+                  : subTab === 'suggestions'
+                    ? 'You are connected with everyone shown!'
+                    : 'No classmates found.'}
+              </p>
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
@@ -380,6 +453,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                 const friendship = friendshipByUid[s.uid];
                 const pairId = getFriendshipPairId(currentUid, s.uid);
                 const isBusy = busyPairId === pairId;
+                const sharedClassmates = getMutualFriendsFor(s);
 
                 return (
                   <motion.div
@@ -448,6 +522,25 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                             {s.section ? ` · ${s.section}` : ''}
                           </p>
                         </button>
+
+                        {sharedClassmates.length > 0 && (
+                          <div className="flex items-center gap-1.5 mt-1.5">
+                            <div className="flex -space-x-1.5">
+                              {sharedClassmates.slice(0, 2).map((mf) => (
+                                <AssetImage
+                                  key={mf.uid}
+                                  src={mf.avatarUrl}
+                                  alt={mf.fullName}
+                                  className="w-4 h-4 rounded-full object-cover ring-1 ring-white"
+                                />
+                              ))}
+                            </div>
+                            <span className="text-[11px] text-[#65676B]">
+                              {sharedClassmates.length} mutual class{' '}
+                              {sharedClassmates.length === 1 ? 'friend' : 'friends'}
+                            </span>
+                          </div>
+                        )}
 
                         {s.bio && (
                           <p className="text-xs text-[#65676B] line-clamp-2 leading-relaxed mt-2">

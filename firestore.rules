@@ -108,6 +108,28 @@ service cloud.firestore {
       && data.createdAt is timestamp;
     }
 
+    function isValidSharedPostSnapshot(snap) {
+      return snap is map
+      && snap.keys().hasAll([
+        'authorUid', 'authorName', 'authorAvatarUrl', 'authorGrade',
+        'caption', 'mediaAssetId', 'externalVideoUrl', 'videoSourceType'
+      ])
+      && snap.keys().hasOnly([
+        'authorUid', 'authorName', 'authorUsername', 'authorAvatarUrl', 'authorGrade',
+        'caption', 'mediaAssetId', 'externalVideoUrl', 'videoSourceType', 'bgStyle'
+      ])
+      && isValidId(snap.authorUid)
+      && snap.authorName is string && snap.authorName.size() >= 1 && snap.authorName.size() <= 80
+      && (!('authorUsername' in snap) || (snap.authorUsername is string && snap.authorUsername.size() <= 30))
+      && snap.authorAvatarUrl is string && snap.authorAvatarUrl.size() <= 500
+      && snap.authorGrade is string && snap.authorGrade.size() <= 40
+      && snap.caption is string && snap.caption.size() <= 1000
+      && snap.mediaAssetId is string && snap.mediaAssetId.size() <= 128
+      && snap.externalVideoUrl is string && snap.externalVideoUrl.size() <= 600
+      && snap.videoSourceType in ['upload', 'youtube', 'link', 'none']
+      && (!('bgStyle' in snap) || (snap.bgStyle is string && snap.bgStyle.size() <= 40));
+    }
+
     function isValidCampusPost(data) {
       return data.keys().hasAll([
         'id', 'authorUid', 'authorName', 'authorSchoolId', 'authorGrade',
@@ -118,6 +140,9 @@ service cloud.firestore {
       ]) && data.keys().hasOnly([
         'id', 'authorUid', 'authorName', 'authorUsername', 'authorSchoolId', 'authorGrade',
         'authorAvatarUrl', 'authorBadgeUrl', 'kind', 'caption', 'feeling',
+        'bgStyle', 'location', 'taggedUids', 'taggedNames',
+        'sharedPostId', 'sharedPostSnapshot', 'pollQuestion', 'pollOptions',
+        'groupId', 'groupName',
         'mediaAssetId', 'externalVideoUrl', 'videoSourceType', 'attachedIconUrl',
         'visibility', 'likesCount', 'viewsCount', 'commentsCount', 'sharesCount',
         'isBoosted', 'boostedAt', 'createdAt', 'updatedAt'
@@ -133,6 +158,25 @@ service cloud.firestore {
       && data.kind in ['photo', 'reel', 'icon', 'text', 'story']
       && data.caption is string && data.caption.size() <= 1000
       && (!('feeling' in data) || (data.feeling is string && data.feeling.size() <= 60))
+      && (!('bgStyle' in data) || (data.bgStyle is string && data.bgStyle.size() <= 40))
+      && (!('location' in data) || (data.location is string && data.location.size() <= 80))
+      && (!('taggedUids' in data) || (
+        data.taggedUids is list && data.taggedUids.size() <= 10
+        && (data.taggedUids.size() == 0 || (data.taggedUids[0] is string && isValidId(data.taggedUids[0])))
+      ))
+      && (!('taggedNames' in data) || (
+        data.taggedNames is list && data.taggedNames.size() <= 10
+        && (data.taggedNames.size() == 0 || (data.taggedNames[0] is string && data.taggedNames[0].size() <= 80))
+      ))
+      && (!('sharedPostId' in data) || (data.sharedPostId is string && (data.sharedPostId == '' || isValidId(data.sharedPostId))))
+      && (!('sharedPostSnapshot' in data) || data.sharedPostSnapshot == null || isValidSharedPostSnapshot(data.sharedPostSnapshot))
+      && (!('pollQuestion' in data) || (data.pollQuestion is string && data.pollQuestion.size() <= 200))
+      && (!('pollOptions' in data) || (
+        data.pollOptions is list && data.pollOptions.size() <= 4
+        && (data.pollOptions.size() == 0 || (data.pollOptions.size() >= 2 && data.pollOptions[0] is string && data.pollOptions[0].size() <= 80))
+      ))
+      && (!('groupId' in data) || (data.groupId is string && (data.groupId == '' || isValidId(data.groupId))))
+      && (!('groupName' in data) || (data.groupName is string && data.groupName.size() <= 80))
       && data.mediaAssetId is string && data.mediaAssetId.size() <= 128
       && data.externalVideoUrl is string && data.externalVideoUrl.size() <= 600
       && data.videoSourceType in ['upload', 'youtube', 'link', 'none']
@@ -150,11 +194,23 @@ service cloud.firestore {
 
     function isValidPostLike(data, postId, uid) {
       return data.keys().hasAll(['uid', 'postId', 'createdAt'])
-      && data.keys().hasOnly(['uid', 'postId', 'reaction', 'createdAt'])
+      && data.keys().hasOnly(['uid', 'postId', 'reaction', 'reactorName', 'reactorAvatarUrl', 'createdAt'])
       && data.uid == uid
       && data.postId == postId
-      && (!('reaction' in data) || data.reaction in ['like', 'love', 'haha', 'wow', 'clap'])
+      && (!('reaction' in data) || data.reaction in ['like', 'love', 'care', 'haha', 'wow', 'sad', 'angry', 'clap'])
+      && (!('reactorName' in data) || (data.reactorName is string && data.reactorName.size() <= 80))
+      && (!('reactorAvatarUrl' in data) || (data.reactorAvatarUrl is string && data.reactorAvatarUrl.size() <= 500))
       && data.createdAt is timestamp;
+    }
+
+    function isValidPollVote(data, postId, uid) {
+      return data.keys().hasAll(['uid', 'postId', 'optionIndex', 'createdAt', 'updatedAt'])
+      && data.keys().hasOnly(['uid', 'postId', 'optionIndex', 'createdAt', 'updatedAt'])
+      && data.uid == uid
+      && data.postId == postId
+      && data.optionIndex is int && data.optionIndex >= 0 && data.optionIndex <= 3
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
     }
 
     function isValidPostComment(data, postId, commentId) {
@@ -163,7 +219,7 @@ service cloud.firestore {
         'authorBadgeUrl', 'text', 'createdAt'
       ]) && data.keys().hasOnly([
         'id', 'postId', 'authorUid', 'authorName', 'authorSchoolId',
-        'authorBadgeUrl', 'text', 'createdAt'
+        'authorBadgeUrl', 'text', 'parentCommentId', 'replyToName', 'likesCount', 'createdAt'
       ])
       && data.id == commentId
       && data.postId == postId
@@ -172,6 +228,17 @@ service cloud.firestore {
       && data.authorSchoolId is string && data.authorSchoolId.size() >= 2 && data.authorSchoolId.size() <= 40
       && data.authorBadgeUrl is string && data.authorBadgeUrl.size() <= 500
       && data.text is string && data.text.size() >= 1 && data.text.size() <= 400
+      && (!('parentCommentId' in data) || (data.parentCommentId is string && (data.parentCommentId == '' || isValidId(data.parentCommentId))))
+      && (!('replyToName' in data) || (data.replyToName is string && data.replyToName.size() <= 80))
+      && (!('likesCount' in data) || (data.likesCount is int && data.likesCount >= 0))
+      && data.createdAt is timestamp;
+    }
+
+    function isValidCommentLike(data, commentId, uid) {
+      return data.keys().hasAll(['uid', 'commentId', 'createdAt'])
+      && data.keys().hasOnly(['uid', 'commentId', 'createdAt'])
+      && data.uid == uid
+      && data.commentId == commentId
       && data.createdAt is timestamp;
     }
 
@@ -238,7 +305,7 @@ service cloud.firestore {
       ]) && data.keys().hasOnly([
         'id', 'users', 'lastMessageId', 'lastMessageText',
         'lastMessageSenderUid', 'lastMessageAt',
-        'unreadByUid', 'unreadCount', 'createdAt', 'updatedAt'
+        'unreadByUid', 'unreadCount', 'themeId', 'createdAt', 'updatedAt'
       ])
       && data.id == pairId
       && isValidId(data.id)
@@ -252,6 +319,7 @@ service cloud.firestore {
       && data.lastMessageAt is timestamp
       && data.unreadByUid is string && data.unreadByUid.size() <= 128
       && data.unreadCount is int && data.unreadCount >= 0 && data.unreadCount <= 10000
+      && (!('themeId' in data) || (data.themeId is string && data.themeId.size() <= 30))
       && data.createdAt is timestamp
       && data.updatedAt is timestamp;
     }
@@ -272,7 +340,7 @@ service cloud.firestore {
         'id', 'chatId', 'users', 'senderUid', 'recipientUid', 'text', 'createdAt'
       ]) && data.keys().hasOnly([
         'id', 'chatId', 'users', 'senderUid', 'recipientUid', 'text',
-        'mediaAssetId', 'replyTo', 'seenAt', 'deletedForUids', 'deletedForEveryone', 'createdAt'
+        'mediaAssetId', 'replyTo', 'reactions', 'seenAt', 'deletedForUids', 'deletedForEveryone', 'createdAt'
       ])
       && data.id == messageId
       && isValidId(data.id)
@@ -288,6 +356,11 @@ service cloud.firestore {
       && data.senderUid != data.recipientUid
       && (!('mediaAssetId' in data) || (data.mediaAssetId is string && data.mediaAssetId.size() <= 128 && (data.mediaAssetId == '' || isValidId(data.mediaAssetId))))
       && (!('replyTo' in data) || isValidChatReplyRef(data.replyTo))
+      && (!('reactions' in data) || (
+        data.reactions is map
+        && data.reactions.size() <= 2
+        && data.reactions.keys().hasOnly(data.users)
+      ))
       && (!('seenAt' in data) || data.seenAt is timestamp)
       && (!('deletedForEveryone' in data) || data.deletedForEveryone is bool)
       && (!('deletedForUids' in data) || (
@@ -303,6 +376,74 @@ service cloud.firestore {
         || ('deletedForEveryone' in data && data.deletedForEveryone == true)
       )
       && data.createdAt is timestamp;
+    }
+
+    function isValidCampusGroup(data, groupId) {
+      return data.keys().hasAll([
+        'id', 'name', 'description', 'category', 'coverColor',
+        'creatorUid', 'creatorName', 'membersCount', 'visibility', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'id', 'name', 'description', 'category', 'coverColor',
+        'creatorUid', 'creatorName', 'membersCount', 'visibility', 'createdAt', 'updatedAt'
+      ])
+      && data.id == groupId
+      && isValidId(data.id)
+      && data.name is string && data.name.size() >= 2 && data.name.size() <= 60
+      && data.description is string && data.description.size() >= 2 && data.description.size() <= 300
+      && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+      && data.coverColor is string && data.coverColor.size() >= 1 && data.coverColor.size() <= 40
+      && isValidId(data.creatorUid)
+      && data.creatorName is string && data.creatorName.size() >= 2 && data.creatorName.size() <= 80
+      && data.membersCount is int && data.membersCount >= 0
+      && data.visibility == 'campus'
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidCampusGroupMember(data, groupId, uid) {
+      return data.keys().hasAll(['uid', 'groupId', 'name', 'avatarUrl', 'role', 'joinedAt'])
+      && data.keys().hasOnly(['uid', 'groupId', 'name', 'avatarUrl', 'role', 'joinedAt'])
+      && data.uid == uid
+      && data.groupId == groupId
+      && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+      && data.avatarUrl is string && data.avatarUrl.size() <= 500
+      && data.role in ['admin', 'member']
+      && data.joinedAt is timestamp;
+    }
+
+    function isValidCampusEvent(data, eventId) {
+      return data.keys().hasAll([
+        'id', 'title', 'description', 'location', 'eventDate', 'category',
+        'creatorUid', 'creatorName', 'goingCount', 'interestedCount',
+        'visibility', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'id', 'title', 'description', 'location', 'eventDate', 'category',
+        'creatorUid', 'creatorName', 'goingCount', 'interestedCount',
+        'visibility', 'createdAt', 'updatedAt'
+      ])
+      && data.id == eventId
+      && isValidId(data.id)
+      && data.title is string && data.title.size() >= 2 && data.title.size() <= 80
+      && data.description is string && data.description.size() >= 2 && data.description.size() <= 400
+      && data.location is string && data.location.size() >= 2 && data.location.size() <= 80
+      && data.eventDate is string && data.eventDate.size() >= 2 && data.eventDate.size() <= 60
+      && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+      && isValidId(data.creatorUid)
+      && data.creatorName is string && data.creatorName.size() >= 2 && data.creatorName.size() <= 80
+      && data.goingCount is int && data.goingCount >= 0
+      && data.interestedCount is int && data.interestedCount >= 0
+      && data.visibility == 'campus'
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidCampusEventRsvp(data, eventId, uid) {
+      return data.keys().hasAll(['uid', 'eventId', 'status', 'updatedAt'])
+      && data.keys().hasOnly(['uid', 'eventId', 'status', 'updatedAt'])
+      && data.uid == uid
+      && data.eventId == eventId
+      && data.status in ['going', 'interested']
+      && data.updatedAt is timestamp;
     }
 
     function isValidMediaAsset(data, assetId) {
@@ -447,7 +588,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Campus Posts & Reels
+    // Campus Posts, Stories & Reels
     match /posts/{postId} {
       allow get: if isVerifiedStudent() && isValidId(postId);
       allow list: if isVerifiedStudent() && existing().visibility == 'campus';
@@ -506,7 +647,7 @@ service cloud.firestore {
 
       match /likes/{uid} {
         allow get: if isVerifiedStudent() && isValidId(postId) && isValidId(uid);
-        allow list: if isVerifiedStudent() && existing().uid == request.auth.uid;
+        allow list: if isVerifiedStudent() && existing().postId == postId;
         allow create: if isOwner(uid)
           && isValidId(postId)
           && isValidId(uid)
@@ -524,6 +665,28 @@ service cloud.firestore {
         allow delete: if isOwner(uid) && isValidId(postId) && isValidId(uid);
       }
 
+      match /votes/{uid} {
+        allow get: if isVerifiedStudent() && isValidId(postId) && isValidId(uid);
+        allow list: if isVerifiedStudent() && existing().postId == postId;
+        allow create: if isOwner(uid)
+          && isValidId(postId)
+          && isValidId(uid)
+          && isValidPollVote(incoming(), postId, uid)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/posts/$(postId));
+        allow update: if isOwner(uid)
+          && isValidId(postId)
+          && isValidId(uid)
+          && isValidPollVote(incoming(), postId, uid)
+          && incoming().uid == existing().uid
+          && incoming().postId == existing().postId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['optionIndex', 'updatedAt']);
+        allow delete: if isOwner(uid) && isValidId(postId) && isValidId(uid);
+      }
+
       match /comments/{commentId} {
         allow get: if isVerifiedStudent() && isValidId(postId) && isValidId(commentId);
         allow list: if isVerifiedStudent() && existing().postId == postId;
@@ -532,13 +695,48 @@ service cloud.firestore {
           && isValidId(commentId)
           && isValidPostComment(incoming(), postId, commentId)
           && incoming().authorUid == request.auth.uid
+          && (!('likesCount' in incoming()) || incoming().likesCount == 0)
           && incoming().createdAt == request.time
           && exists(/databases/$(database)/documents/posts/$(postId));
-        allow update: if false;
+        allow update: if isVerifiedStudent()
+          && isValidId(postId)
+          && isValidId(commentId)
+          && isValidPostComment(incoming(), postId, commentId)
+          && incoming().id == existing().id
+          && incoming().postId == existing().postId
+          && incoming().authorUid == existing().authorUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount'])
+          && (
+            (
+              ((!('likesCount' in existing()) && incoming().likesCount == 1)
+                || ('likesCount' in existing() && incoming().likesCount == existing().likesCount + 1))
+              && existsAfter(/databases/$(database)/documents/posts/$(postId)/comments/$(commentId)/likes/$(request.auth.uid))
+            )
+            ||
+            ('likesCount' in existing()
+              && incoming().likesCount == existing().likesCount - 1
+              && incoming().likesCount >= 0
+              && !existsAfter(/databases/$(database)/documents/posts/$(postId)/comments/$(commentId)/likes/$(request.auth.uid)))
+          );
         allow delete: if isVerifiedStudent()
           && isValidId(postId)
           && isValidId(commentId)
           && (existing().authorUid == request.auth.uid || isAdmin());
+
+        match /likes/{uid} {
+          allow get: if isVerifiedStudent() && isValidId(postId) && isValidId(commentId) && isValidId(uid);
+          allow list: if isVerifiedStudent() && existing().uid == request.auth.uid;
+          allow create: if isOwner(uid)
+            && isValidId(postId)
+            && isValidId(commentId)
+            && isValidId(uid)
+            && isValidCommentLike(incoming(), commentId, uid)
+            && incoming().createdAt == request.time
+            && exists(/databases/$(database)/documents/posts/$(postId)/comments/$(commentId));
+          allow update: if false;
+          allow delete: if isOwner(uid) && isValidId(postId) && isValidId(commentId) && isValidId(uid);
+        }
       }
 
       match /shares/{shareId} {
@@ -639,6 +837,8 @@ service cloud.firestore {
               'unreadByUid', 'unreadCount', 'updatedAt'
             ]))
           ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['themeId', 'updatedAt']))
+          ||
           ((existing().lastMessageSenderUid == request.auth.uid || isAdmin())
             && incoming().lastMessageText == 'Message unsent'
             && incoming().lastMessageId == existing().lastMessageId
@@ -665,6 +865,7 @@ service cloud.firestore {
           && isValidChatMessage(incoming(), pairId, messageId)
           && incoming().senderUid == request.auth.uid
           && !('seenAt' in incoming())
+          && (!('reactions' in incoming()) || incoming().reactions.size() == 0)
           && (!('deletedForEveryone' in incoming()) || incoming().deletedForEveryone == false)
           && (!('deletedForUids' in incoming()) || incoming().deletedForUids.size() == 0)
           && incoming().createdAt == request.time
@@ -689,6 +890,12 @@ service cloud.firestore {
               && incoming().seenAt == request.time
               && incoming().diff(existing()).affectedKeys().hasOnly(['seenAt']))
             ||
+            (incoming().diff(existing()).affectedKeys().hasOnly(['reactions'])
+              && (
+                (!('reactions' in existing()) && incoming().reactions.keys().hasOnly([request.auth.uid]))
+                || ('reactions' in existing() && incoming().reactions.diff(existing().reactions).affectedKeys().hasOnly([request.auth.uid]))
+              ))
+            ||
             (incoming().diff(existing()).affectedKeys().hasOnly(['deletedForUids'])
               && incoming().deletedForUids is list
               && incoming().deletedForUids.size() >= 1
@@ -706,6 +913,108 @@ service cloud.firestore {
           && isValidId(pairId)
           && isValidId(messageId)
           && (existing().senderUid == request.auth.uid || isAdmin());
+      }
+    }
+
+    // Campus Groups & Study Clubs
+    match /groups/{groupId} {
+      allow get: if isVerifiedStudent() && isValidId(groupId);
+      allow list: if isVerifiedStudent() && existing().visibility == 'campus';
+      allow create: if isVerifiedStudent()
+        && isValidId(groupId)
+        && isValidCampusGroup(incoming(), groupId)
+        && incoming().creatorUid == request.auth.uid
+        && incoming().membersCount == 1
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid));
+      allow update: if isVerifiedStudent()
+        && isValidId(groupId)
+        && isValidCampusGroup(incoming(), groupId)
+        && incoming().id == existing().id
+        && incoming().creatorUid == existing().creatorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (existing().creatorUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'category', 'coverColor', 'updatedAt']))
+          || (incoming().diff(existing()).affectedKeys().hasOnly(['membersCount', 'updatedAt'])
+            && incoming().membersCount == existing().membersCount + 1
+            && existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)))
+          || (incoming().diff(existing()).affectedKeys().hasOnly(['membersCount', 'updatedAt'])
+            && incoming().membersCount == existing().membersCount - 1
+            && incoming().membersCount >= 0
+            && !existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)))
+        );
+      allow delete: if isVerifiedStudent()
+        && isValidId(groupId)
+        && (existing().creatorUid == request.auth.uid || isAdmin());
+
+      match /members/{uid} {
+        allow get: if isVerifiedStudent() && isValidId(groupId) && isValidId(uid);
+        allow list: if isVerifiedStudent() && existing().groupId == groupId;
+        allow create: if isOwner(uid)
+          && isValidId(groupId)
+          && isValidId(uid)
+          && isValidCampusGroupMember(incoming(), groupId, uid)
+          && incoming().joinedAt == request.time
+          && (
+            exists(/databases/$(database)/documents/groups/$(groupId))
+            || existsAfter(/databases/$(database)/documents/groups/$(groupId))
+          );
+        allow update: if false;
+        allow delete: if (isOwner(uid) || isAdmin()) && isValidId(groupId) && isValidId(uid);
+      }
+    }
+
+    // Campus Events & RSVPs
+    match /events/{eventId} {
+      allow get: if isVerifiedStudent() && isValidId(eventId);
+      allow list: if isVerifiedStudent() && existing().visibility == 'campus';
+      allow create: if isVerifiedStudent()
+        && isValidId(eventId)
+        && isValidCampusEvent(incoming(), eventId)
+        && incoming().creatorUid == request.auth.uid
+        && incoming().goingCount == 1
+        && incoming().interestedCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/events/$(eventId)/rsvps/$(request.auth.uid));
+      allow update: if isVerifiedStudent()
+        && isValidId(eventId)
+        && isValidCampusEvent(incoming(), eventId)
+        && incoming().id == existing().id
+        && incoming().creatorUid == existing().creatorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (existing().creatorUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'location', 'eventDate', 'category', 'updatedAt']))
+          || (incoming().diff(existing()).affectedKeys().hasOnly(['goingCount', 'interestedCount', 'updatedAt'])
+            && incoming().goingCount >= existing().goingCount - 1
+            && incoming().goingCount <= existing().goingCount + 1
+            && incoming().interestedCount >= existing().interestedCount - 1
+            && incoming().interestedCount <= existing().interestedCount + 1)
+        );
+      allow delete: if isVerifiedStudent()
+        && isValidId(eventId)
+        && (existing().creatorUid == request.auth.uid || isAdmin());
+
+      match /rsvps/{uid} {
+        allow get: if isVerifiedStudent() && isValidId(eventId) && isValidId(uid);
+        allow list: if isVerifiedStudent() && existing().eventId == eventId;
+        allow create, update: if isOwner(uid)
+          && isValidId(eventId)
+          && isValidId(uid)
+          && isValidCampusEventRsvp(incoming(), eventId, uid)
+          && incoming().updatedAt == request.time
+          && (
+            exists(/databases/$(database)/documents/events/$(eventId))
+            || existsAfter(/databases/$(database)/documents/events/$(eventId))
+          );
+        allow delete: if isOwner(uid) && isValidId(eventId) && isValidId(uid);
       }
     }
 

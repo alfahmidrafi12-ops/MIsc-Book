@@ -4,6 +4,7 @@ import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import {
   ArrowUp,
   Bookmark,
+  CalendarDays,
   Camera,
   Check,
   CheckCircle2,
@@ -16,27 +17,41 @@ import {
   Smile,
   User as UserIcon,
   Users,
+  UsersRound,
   X,
 } from 'lucide-react';
 import { auth, getReadableErrorMessage, withTimeout } from './lib/firebase';
 import {
   acceptFriendRequest,
+  addPostComment,
   checkIsFirestoreAdmin,
+  createCampusEvent,
+  createCampusGroup,
+  deleteCampusEvent,
+  deleteCampusGroup,
   deleteCampusPost,
   fetchStudentProfile,
+  fetchUserEventRsvps,
+  fetchUserGroupIds,
   fetchUserReactionsForPosts,
   getStudentSearchHandle,
   getTimestampMillis,
   incrementPostView,
+  joinCampusGroup,
+  leaveCampusGroup,
   markAllNotificationsRead,
   markNotificationRead,
   matchesStudentSearch,
   removeFriendship,
+  rsvpCampusEvent,
+  sendDirectMessage,
   sendFriendRequest,
   setPostReaction,
   signInWithGoogle,
   signOutStudent,
   subscribeAnnouncements,
+  subscribeCampusEvents,
+  subscribeCampusGroups,
   subscribeCampusPosts,
   subscribeChatThreads,
   subscribeFriendships,
@@ -52,6 +67,8 @@ import {
   ActiveTab,
   CAMPUS_LOGO_PATH,
   CampusAnnouncement,
+  CampusEvent,
+  CampusGroup,
   CampusPost,
   ChatThread,
   Friendship,
@@ -76,6 +93,10 @@ import { StoriesStrip } from './components/StoriesStrip';
 import { StoryViewerModal } from './components/StoryViewerModal';
 import { AdminPanelModal } from './components/AdminPanelModal';
 import { MessagesView } from './components/MessagesView';
+import { ReactionsModal } from './components/ReactionsModal';
+import { PhotoTheaterModal } from './components/PhotoTheaterModal';
+import { CampusGroupsView } from './components/CampusGroupsView';
+import { CampusEventsView } from './components/CampusEventsView';
 import { AssetImage } from './components/AssetImage';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { VerifiedBadge } from './components/VerifiedBadge';
@@ -143,6 +164,11 @@ function CampusWorkspace() {
   const [chatThreads, setChatThreads] = useState<ChatThread[]>([]);
   const [notifications, setNotifications] = useState<StudentNotification[]>([]);
   const [announcements, setAnnouncements] = useState<CampusAnnouncement[]>([]);
+  const [groups, setGroups] = useState<CampusGroup[]>([]);
+  const [joinedGroupIds, setJoinedGroupIds] = useState<Set<string>>(new Set());
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const [events, setEvents] = useState<CampusEvent[]>([]);
+  const [rsvpsByEvent, setRsvpsByEvent] = useState<Record<string, 'going' | 'interested'>>({});
   const [selectedChatUid, setSelectedChatUid] = useState<string | null>(null);
 
   const [isFirestoreAdmin, setIsFirestoreAdmin] = useState(false);
@@ -152,14 +178,20 @@ function CampusWorkspace() {
   const [createOpen, setCreateOpen] = useState(false);
   const [createInitialKind, setCreateInitialKind] = useState<PostKind>('photo');
   const [createOpenFeeling, setCreateOpenFeeling] = useState(false);
+  const [createGroupContext, setCreateGroupContext] = useState<{ id: string; name: string } | null>(null);
   const [commentsPost, setCommentsPost] = useState<CampusPost | null>(null);
+  const [reactionsPost, setReactionsPost] = useState<CampusPost | null>(null);
   const [sharePost, setSharePost] = useState<CampusPost | null>(null);
   const [profileTarget, setProfileTarget] = useState<StudentProfile | null>(null);
   const [storyViewer, setStoryViewer] = useState<{
     stories: CampusPost[];
     index: number;
   } | null>(null);
-  const [lightbox, setLightbox] = useState<{ src: string; title: string } | null>(null);
+  const [lightbox, setLightbox] = useState<{
+    src: string;
+    title: string;
+    post?: CampusPost;
+  } | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [chatsSnapshotReady, setChatsSnapshotReady] = useState(false);
@@ -303,6 +335,8 @@ function CampusWorkspace() {
     });
     const unsubNotifs = subscribeNotifications(user.uid, setNotifications);
     const unsubAnn = subscribeAnnouncements(setAnnouncements);
+    const unsubGroups = subscribeCampusGroups(setGroups);
+    const unsubEvents = subscribeCampusEvents(setEvents);
     const unsubPresence = subscribeOnlinePresence(setPresenceRecords);
 
     setStudentsLoading(true);
@@ -344,10 +378,46 @@ function CampusWorkspace() {
       unsubChats();
       unsubNotifs();
       unsubAnn();
+      unsubGroups();
+      unsubEvents();
       unsubPresence();
       unsubStudents();
     };
   }, [authReady, user?.uid, student?.uid]);
+
+  useEffect(() => {
+    if (!user?.uid || groups.length === 0) {
+      if (groups.length === 0) setJoinedGroupIds(new Set());
+      return;
+    }
+    let active = true;
+    void fetchUserGroupIds(
+      user.uid,
+      groups.map((g) => g.id)
+    ).then((joined) => {
+      if (active) setJoinedGroupIds(joined);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user?.uid, groups]);
+
+  useEffect(() => {
+    if (!user?.uid || events.length === 0) {
+      if (events.length === 0) setRsvpsByEvent({});
+      return;
+    }
+    let active = true;
+    void fetchUserEventRsvps(
+      user.uid,
+      events.map((e) => e.id)
+    ).then((rsvps) => {
+      if (active) setRsvpsByEvent(rsvps);
+    });
+    return () => {
+      active = false;
+    };
+  }, [user?.uid, events]);
 
   // Low-quota presence heartbeat (at most 1 write every 3 min while active, plus offline on hide/close)
   useEffect(() => {
@@ -510,6 +580,11 @@ function CampusWorkspace() {
     );
   }, [friendships, user]);
 
+  const acceptedFriendsList = useMemo(
+    () => studentsList.filter((s) => acceptedFriendUids.has(s.uid)),
+    [studentsList, acceptedFriendUids]
+  );
+
   const unreadMessageThreads = useMemo(
     () =>
       user
@@ -620,9 +695,13 @@ function CampusWorkspace() {
     await signOutStudent();
   };
 
-  const handleOpenCreate = (kind: PostKind = 'photo', options?: { openFeeling?: boolean }) => {
+  const handleOpenCreate = (
+    kind: PostKind = 'photo',
+    options?: { openFeeling?: boolean; groupContext?: { id: string; name: string } | null }
+  ) => {
     setCreateInitialKind(kind);
     setCreateOpenFeeling(Boolean(options?.openFeeling));
+    setCreateGroupContext(options?.groupContext || null);
     setCreateOpen(true);
   };
 
@@ -831,11 +910,26 @@ function CampusWorkspace() {
     [commentsPost, livePosts]
   );
 
+  const activeReactionsPost = useMemo(
+    () =>
+      reactionsPost
+        ? livePosts.find((p) => p.id === reactionsPost.id) || reactionsPost
+        : null,
+    [reactionsPost, livePosts]
+  );
+
   const activeSharePost = useMemo(
     () =>
       sharePost ? livePosts.find((p) => p.id === sharePost.id) || sharePost : null,
     [sharePost, livePosts]
   );
+
+  const activeLightbox = useMemo(() => {
+    if (!lightbox) return null;
+    if (!lightbox.post) return lightbox;
+    const fresh = livePosts.find((p) => p.id === lightbox.post!.id);
+    return fresh ? { ...lightbox, post: fresh } : lightbox;
+  }, [lightbox, livePosts]);
 
   const activeStoryPosts = useMemo(() => {
     if (!storyViewer) return [];
@@ -1036,6 +1130,42 @@ function CampusWorkspace() {
                   {unreadMessagesCount > 0 && (
                     <span className="px-2 py-0.5 rounded-full bg-[#E41E3F] text-white text-xs font-mono-tabular">
                       {unreadMessagesCount}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('groups')}
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-[#E4E6EB]/70 text-[#050505] font-semibold text-sm flex items-center justify-between transition-colors"
+                >
+                  <span className="flex items-center gap-3">
+                    <span className="w-8 h-8 rounded-full bg-[#E7F3FF] text-[#1877F2] flex items-center justify-center">
+                      <UsersRound className="w-4 h-4" />
+                    </span>
+                    <span>Groups</span>
+                  </span>
+                  {groups.length > 0 && (
+                    <span className="text-xs font-mono-tabular text-[#65676B]">
+                      {groups.length}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('events')}
+                  className="w-full px-3 py-2.5 rounded-xl hover:bg-[#E4E6EB]/70 text-[#050505] font-semibold text-sm flex items-center justify-between transition-colors"
+                >
+                  <span className="flex items-center gap-3">
+                    <span className="w-8 h-8 rounded-full bg-rose-50 text-[#E41E3F] flex items-center justify-center">
+                      <CalendarDays className="w-4 h-4" />
+                    </span>
+                    <span>Events</span>
+                  </span>
+                  {events.length > 0 && (
+                    <span className="text-xs font-mono-tabular text-[#65676B]">
+                      {events.length}
                     </span>
                   )}
                 </button>
@@ -1474,6 +1604,7 @@ function CampusWorkspace() {
                         onReact={handleReact}
                         onToggleSave={handleToggleSave}
                         onOpenComments={setCommentsPost}
+                        onOpenReactions={setReactionsPost}
                         onOpenShare={setSharePost}
                         onUpdateCaption={async (postId, caption) => {
                           await updatePostCaption(postId, caption);
@@ -1481,7 +1612,14 @@ function CampusWorkspace() {
                         }}
                         onDeletePost={handleDeletePost}
                         onOpenAuthor={handleOpenAuthor}
-                        onLightboxImage={(src, title) => setLightbox({ src, title })}
+                        onOpenGroup={(groupId) => {
+                          setSelectedGroupId(groupId);
+                          setActiveTab('groups');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        onLightboxImage={(src, title, clickedPost) =>
+                          setLightbox({ src, title, post: clickedPost })
+                        }
                       />
                     ))}
                   </div>
@@ -1879,6 +2017,7 @@ function CampusWorkspace() {
                       onReact={handleReact}
                       onToggleSave={handleToggleSave}
                       onOpenComments={setCommentsPost}
+                      onOpenReactions={setReactionsPost}
                       onOpenShare={setSharePost}
                       onUpdateCaption={async (postId, caption) => {
                         await updatePostCaption(postId, caption);
@@ -1886,11 +2025,124 @@ function CampusWorkspace() {
                       }}
                       onDeletePost={handleDeletePost}
                       onOpenAuthor={handleOpenAuthor}
-                      onLightboxImage={(src, title) => setLightbox({ src, title })}
+                      onOpenGroup={(groupId) => {
+                        setSelectedGroupId(groupId);
+                        setActiveTab('groups');
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      onLightboxImage={(src, title, clickedPost) =>
+                        setLightbox({ src, title, post: clickedPost })
+                      }
                     />
                   ))}
                 </div>
               )}
+            </motion.div>
+          )}
+
+          {activeTab === 'groups' && (
+            <motion.div
+              key="tab-groups"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <CampusGroupsView
+                student={student}
+                isAdmin={isFirestoreAdmin}
+                groups={groups}
+                joinedGroupIds={joinedGroupIds}
+                posts={livePosts}
+                studentsByUid={studentsByUid}
+                verifiedUids={verifiedUids}
+                userReactions={userReactions}
+                savedPostIds={savedPostIds}
+                selectedGroupId={selectedGroupId}
+                onSelectGroupId={setSelectedGroupId}
+                onJoinGroup={async (groupId) => {
+                  await joinCampusGroup(groupId, student);
+                  setJoinedGroupIds((prev) => new Set(prev).add(groupId));
+                }}
+                onLeaveGroup={async (groupId) => {
+                  await leaveCampusGroup(groupId, student.uid);
+                  setJoinedGroupIds((prev) => {
+                    const next = new Set(prev);
+                    next.delete(groupId);
+                    return next;
+                  });
+                }}
+                onCreateGroup={async (payload) => {
+                  const id = await createCampusGroup(student, payload);
+                  setJoinedGroupIds((prev) => new Set(prev).add(id));
+                  return id;
+                }}
+                onDeleteGroup={deleteCampusGroup}
+                onCreatePostInGroup={(grp) =>
+                  handleOpenCreate('text', { groupContext: grp })
+                }
+                onReact={handleReact}
+                onToggleSave={handleToggleSave}
+                onOpenComments={setCommentsPost}
+                onOpenReactions={setReactionsPost}
+                onOpenShare={setSharePost}
+                onUpdateCaption={async (postId, caption) => {
+                  await updatePostCaption(postId, caption);
+                  showToast('Post updated.');
+                }}
+                onDeletePost={handleDeletePost}
+                onOpenAuthor={handleOpenAuthor}
+                onLightboxImage={(src, title, clickedPost) =>
+                  setLightbox({ src, title, post: clickedPost })
+                }
+                onToast={showToast}
+              />
+            </motion.div>
+          )}
+
+          {activeTab === 'events' && (
+            <motion.div
+              key="tab-events"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <CampusEventsView
+                student={student}
+                isAdmin={isFirestoreAdmin}
+                events={events}
+                rsvpsByEvent={rsvpsByEvent}
+                studentsByUid={studentsByUid}
+                onCreateEvent={async (payload) => {
+                  const id = await createCampusEvent(student, payload);
+                  setRsvpsByEvent((prev) => ({ ...prev, [id]: 'going' }));
+                  return id;
+                }}
+                onRsvpEvent={async (ev, nextStatus) => {
+                  const currentStatus = rsvpsByEvent[ev.id];
+                  setRsvpsByEvent((prev) => {
+                    const next = { ...prev };
+                    if (nextStatus) next[ev.id] = nextStatus;
+                    else delete next[ev.id];
+                    return next;
+                  });
+                  try {
+                    await rsvpCampusEvent(ev.id, student.uid, currentStatus, nextStatus);
+                  } catch (err) {
+                    setRsvpsByEvent((prev) => {
+                      const next = { ...prev };
+                      if (currentStatus) next[ev.id] = currentStatus;
+                      else delete next[ev.id];
+                      return next;
+                    });
+                    throw err;
+                  }
+                }}
+                onDeleteEvent={deleteCampusEvent}
+                onOpenAuthor={handleOpenAuthor}
+                onToast={showToast}
+              />
             </motion.div>
           )}
 
@@ -1900,6 +2152,7 @@ function CampusWorkspace() {
               profile={activeProfile}
               currentUid={user.uid}
               isAdmin={isFirestoreAdmin}
+              isOnline={onlineUids.has(activeProfile.uid)}
               studentPosts={livePosts.filter(
                 (p) => p.authorUid === activeProfile.uid && p.kind !== 'story'
               )}
@@ -1917,16 +2170,24 @@ function CampusWorkspace() {
               onSignOut={handleSignOut}
               onOpenCreate={handleOpenCreate}
               onOpenAuthor={handleOpenAuthor}
+              onOpenGroup={(groupId) => {
+                setSelectedGroupId(groupId);
+                setActiveTab('groups');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
               onReact={handleReact}
               onToggleSave={handleToggleSave}
               onOpenComments={setCommentsPost}
+              onOpenReactions={setReactionsPost}
               onOpenShare={setSharePost}
               onUpdateCaption={async (postId, caption) => {
                 await updatePostCaption(postId, caption);
                 showToast('Post updated.');
               }}
               onDeletePost={handleDeletePost}
-              onLightboxImage={(src, title) => setLightbox({ src, title })}
+              onLightboxImage={(src, title, clickedPost) =>
+                setLightbox({ src, title, post: clickedPost })
+              }
               onSendFriendRequest={async (targetUid) => {
                 await sendFriendRequest(student, targetUid);
                 showToast('Friend request sent.');
@@ -1959,9 +2220,12 @@ function CampusWorkspace() {
         initialKind={createInitialKind}
         initialOpenFeeling={createOpenFeeling}
         student={student}
+        allStudents={studentsList}
+        groupContext={createGroupContext}
         onClose={() => {
           setCreateOpen(false);
           setCreateOpenFeeling(false);
+          setCreateGroupContext(null);
         }}
         onPublished={(msg) => {
           setStudent((prev) => (prev ? { ...prev, postsCount: prev.postsCount + 1 } : prev));
@@ -1983,9 +2247,17 @@ function CampusWorkspace() {
         }}
       />
 
+      <ReactionsModal
+        post={activeReactionsPost}
+        studentsByUid={studentsByUid}
+        onClose={() => setReactionsPost(null)}
+        onOpenProfile={handleOpenAuthor}
+      />
+
       <ShareModal
         post={activeSharePost}
         student={student}
+        friends={acceptedFriendsList}
         onClose={() => setSharePost(null)}
         onShareSuccess={(msg) => showToast(msg)}
       />
@@ -1999,6 +2271,33 @@ function CampusWorkspace() {
         onClose={() => setStoryViewer(null)}
         onOpenAuthor={handleOpenAuthor}
         onOpenComments={setCommentsPost}
+        onReactStory={async (story, reaction) => {
+          await handleReact(story, reaction);
+        }}
+        onReplyStory={async (story, replyText) => {
+          if (acceptedFriendUids.has(story.authorUid)) {
+            const existingThread = chatThreads.find((t) =>
+              t.users.includes(story.authorUid)
+            );
+            await sendDirectMessage(
+              student,
+              story.authorUid,
+              `Replied to your story: ${replyText}`,
+              '',
+              null,
+              existingThread
+            );
+            showToast('Reply sent to Messenger!');
+          } else {
+            await addPostComment(story, student, replyText);
+            setPosts((prev) =>
+              prev.map((p) =>
+                p.id === story.id ? { ...p, commentsCount: p.commentsCount + 1 } : p
+              )
+            );
+            showToast('Story reply posted.');
+          }
+        }}
         onDeleteStory={handleDeletePost}
       />
 
@@ -2017,44 +2316,23 @@ function CampusWorkspace() {
         onToast={showToast}
       />
 
-      <AnimatePresence>
-        {lightbox && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-xs flex items-center justify-center p-4"
-            onClick={() => setLightbox(null)}
-          >
-            <motion.div
-              initial={{ scale: 0.92, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.94, opacity: 0 }}
-              transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-              className="relative max-w-4xl w-full flex flex-col items-center gap-3"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="w-full flex items-center justify-between text-white">
-                <span className="text-sm font-medium truncate">{lightbox.title}</span>
-                <button
-                  type="button"
-                  onClick={() => setLightbox(null)}
-                  aria-label="Close image preview"
-                  className="min-h-[40px] min-w-[40px] rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-              <img
-                src={lightbox.src}
-                alt={lightbox.title}
-                referrerPolicy="no-referrer"
-                className="max-h-[82vh] w-auto rounded-2xl border border-white/15 object-contain bg-white"
-              />
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <PhotoTheaterModal
+        lightbox={activeLightbox}
+        student={student}
+        studentsByUid={studentsByUid}
+        reactionsByPost={userReactions}
+        onClose={() => setLightbox(null)}
+        onReact={handleReact}
+        onOpenShare={setSharePost}
+        onOpenAuthor={handleOpenAuthor}
+        onCommentAdded={(postId) => {
+          setPosts((prev) =>
+            prev.map((p) =>
+              p.id === postId ? { ...p, commentsCount: p.commentsCount + 1 } : p
+            )
+          );
+        }}
+      />
 
       <AnimatePresence>
         {showScrollTop && (

@@ -69,7 +69,7 @@
     },
     "CampusPost": {
       "title": "CampusPost",
-      "description": "A student post, photo, or video reel in the campus feed.",
+      "description": "A student post, colored status, poll, shared repost, photo, story, or video reel.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -83,6 +83,16 @@
         "kind": { "type": "string", "enum": ["photo", "reel", "icon", "text", "story"] },
         "caption": { "type": "string", "maxLength": 1000 },
         "feeling": { "type": "string", "maxLength": 60 },
+        "bgStyle": { "type": "string", "maxLength": 40 },
+        "location": { "type": "string", "maxLength": 80 },
+        "taggedUids": { "type": "array" },
+        "taggedNames": { "type": "array" },
+        "sharedPostId": { "type": "string", "maxLength": 128 },
+        "sharedPostSnapshot": { "type": "object" },
+        "pollQuestion": { "type": "string", "maxLength": 200 },
+        "pollOptions": { "type": "array" },
+        "groupId": { "type": "string", "maxLength": 128 },
+        "groupName": { "type": "string", "maxLength": 80 },
         "mediaAssetId": { "type": "string", "maxLength": 128 },
         "externalVideoUrl": { "type": "string", "maxLength": 600 },
         "videoSourceType": { "type": "string", "enum": ["upload", "youtube", "link", "none"] },
@@ -107,19 +117,34 @@
     },
     "PostLike": {
       "title": "PostLike",
-      "description": "Represents a single student reaction on a post or reel.",
+      "description": "Represents a single student reaction on a post, story, or reel.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "postId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "reaction": { "type": "string", "enum": ["like", "love", "haha", "wow", "clap"] },
+        "reaction": { "type": "string", "enum": ["like", "love", "care", "haha", "wow", "sad", "angry", "clap"] },
+        "reactorName": { "type": "string", "maxLength": 80 },
+        "reactorAvatarUrl": { "type": "string", "maxLength": 500 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "postId", "createdAt"]
     },
+    "PollVote": {
+      "title": "PollVote",
+      "description": "Student vote on a feed poll post.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "postId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "optionIndex": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "postId", "optionIndex", "createdAt", "updatedAt"]
+    },
     "PostComment": {
       "title": "PostComment",
-      "description": "A student comment on a post or reel.",
+      "description": "A student comment or threaded reply on a post or reel.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -129,9 +154,23 @@
         "authorSchoolId": { "type": "string", "minLength": 2, "maxLength": 40 },
         "authorBadgeUrl": { "type": "string", "maxLength": 500 },
         "text": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "parentCommentId": { "type": "string", "maxLength": 128 },
+        "replyToName": { "type": "string", "maxLength": 80 },
+        "likesCount": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "postId", "authorUid", "authorName", "authorSchoolId", "authorBadgeUrl", "text", "createdAt"]
+    },
+    "CommentLike": {
+      "title": "CommentLike",
+      "description": "Individual student like on a post comment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "commentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "commentId", "createdAt"]
     },
     "PostShare": {
       "title": "PostShare",
@@ -203,6 +242,7 @@
         "lastMessageAt": { "type": "string", "format": "date-time" },
         "unreadByUid": { "type": "string", "maxLength": 128 },
         "unreadCount": { "type": "integer" },
+        "themeId": { "type": "string", "maxLength": 30 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -224,12 +264,79 @@
         "text": { "type": "string", "maxLength": 1000 },
         "mediaAssetId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
         "replyTo": { "type": "object" },
+        "reactions": { "type": "object" },
         "seenAt": { "type": "string", "format": "date-time" },
         "deletedForUids": { "type": "array" },
         "deletedForEveryone": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "chatId", "users", "senderUid", "recipientUid", "text", "createdAt"]
+    },
+    "CampusGroup": {
+      "title": "CampusGroup",
+      "description": "Student club or study group on MISC Students Book.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "description": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "category": { "type": "string", "maxLength": 40 },
+        "coverColor": { "type": "string", "maxLength": 40 },
+        "creatorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creatorName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "membersCount": { "type": "integer" },
+        "visibility": { "type": "string", "enum": ["campus"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "description", "category", "coverColor", "creatorUid", "creatorName", "membersCount", "visibility", "createdAt", "updatedAt"]
+    },
+    "CampusGroupMember": {
+      "title": "CampusGroupMember",
+      "description": "Student membership record inside a campus group.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "groupId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 80 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["admin", "member"] },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "groupId", "name", "avatarUrl", "role", "joinedAt"]
+    },
+    "CampusEvent": {
+      "title": "CampusEvent",
+      "description": "Campus event with RSVP counters.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "location": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "eventDate": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "category": { "type": "string", "maxLength": 40 },
+        "creatorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creatorName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "goingCount": { "type": "integer" },
+        "interestedCount": { "type": "integer" },
+        "visibility": { "type": "string", "enum": ["campus"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "description", "location", "eventDate", "category", "creatorUid", "creatorName", "goingCount", "interestedCount", "visibility", "createdAt", "updatedAt"]
+    },
+    "CampusEventRsvp": {
+      "title": "CampusEventRsvp",
+      "description": "Student RSVP status on a campus event.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["going", "interested"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "eventId", "status", "updatedAt"]
     },
     "MediaAsset": {
       "title": "MediaAsset",
@@ -282,15 +389,23 @@
     },
     "/posts/{postId}": {
       "schema": { "$ref": "#/entities/CampusPost" },
-      "description": "Student posts, photos, and video reels."
+      "description": "Student posts, colored statuses, polls, shared posts, stories, photos, and video reels."
     },
     "/posts/{postId}/likes/{uid}": {
       "schema": { "$ref": "#/entities/PostLike" },
-      "description": "Individual student reactions for a post."
+      "description": "Individual student reactions for a post or story."
+    },
+    "/posts/{postId}/votes/{uid}": {
+      "schema": { "$ref": "#/entities/PollVote" },
+      "description": "Individual student votes for a poll post."
     },
     "/posts/{postId}/comments/{commentId}": {
       "schema": { "$ref": "#/entities/PostComment" },
-      "description": "Comments on a specific post."
+      "description": "Comments and threaded replies on a specific post."
+    },
+    "/posts/{postId}/comments/{commentId}/likes/{uid}": {
+      "schema": { "$ref": "#/entities/CommentLike" },
+      "description": "Student likes on individual comments."
     },
     "/posts/{postId}/shares/{shareId}": {
       "schema": { "$ref": "#/entities/PostShare" },
@@ -307,6 +422,22 @@
     "/chats/{pairId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/ChatMessage" },
       "description": "Direct messages between accepted friends."
+    },
+    "/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/CampusGroup" },
+      "description": "Campus student clubs and study groups."
+    },
+    "/groups/{groupId}/members/{uid}": {
+      "schema": { "$ref": "#/entities/CampusGroupMember" },
+      "description": "Memberships for campus groups."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/CampusEvent" },
+      "description": "Campus events and schedules."
+    },
+    "/events/{eventId}/rsvps/{uid}": {
+      "schema": { "$ref": "#/entities/CampusEventRsvp" },
+      "description": "Student RSVPs for campus events."
     },
     "/notifications/{uid}/items/{notifId}": {
       "schema": { "$ref": "#/entities/StudentNotification" },

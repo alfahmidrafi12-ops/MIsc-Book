@@ -1,13 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, Copy, Loader2, Repeat2, X } from 'lucide-react';
-import { CampusPost, StudentProfile } from '../types/campus';
-import { createCampusPost, recordPostShare } from '../lib/campusService';
+import { Check, Copy, Loader2, MessageCircle, Repeat2, Send, X } from 'lucide-react';
+import { CampusPost, SCHEMA_LIMITS, StudentProfile } from '../types/campus';
+import {
+  createCampusPost,
+  recordPostShare,
+  sendDirectMessage,
+} from '../lib/campusService';
 import { getReadableErrorMessage } from '../lib/firebase';
+import { AssetImage } from './AssetImage';
 
 interface ShareModalProps {
   post: CampusPost | null;
   student: StudentProfile;
+  friends?: StudentProfile[];
   onClose: () => void;
   onShareSuccess: (message: string) => void;
 }
@@ -43,18 +49,25 @@ async function copyTextWithFallback(text: string): Promise<void> {
 export const ShareModal: React.FC<ShareModalProps> = ({
   post,
   student,
+  friends = [],
   onClose,
   onShareSuccess,
 }) => {
+  const [note, setNote] = useState('');
   const [copied, setCopied] = useState(false);
   const [reposting, setReposting] = useState(false);
+  const [sendingUid, setSendingUid] = useState<string | null>(null);
+  const [sentUids, setSentUids] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const attemptRef = useRef(0);
 
   useEffect(() => {
     attemptRef.current += 1;
+    setNote('');
     setCopied(false);
     setReposting(false);
+    setSendingUid(null);
+    setSentUids(new Set());
     setError(null);
   }, [post?.id]);
 
@@ -96,16 +109,33 @@ export const ShareModal: React.FC<ShareModalProps> = ({
             : post.mediaAssetId
               ? 'photo'
               : 'text'
-          : post.kind;
+          : post.kind === 'reel'
+            ? 'reel'
+            : post.mediaAssetId
+              ? 'photo'
+              : 'text';
+
+      const sourceSnap = post.sharedPostSnapshot || {
+        authorUid: post.authorUid,
+        authorName: post.authorName,
+        authorUsername: post.authorUsername || '',
+        authorAvatarUrl: post.authorAvatarUrl,
+        authorGrade: post.authorGrade,
+        caption: post.caption || '',
+        mediaAssetId: post.mediaAssetId || '',
+        externalVideoUrl: post.externalVideoUrl || '',
+        videoSourceType: post.videoSourceType || 'none',
+        ...(post.bgStyle ? { bgStyle: post.bgStyle } : {}),
+      };
 
       await createCampusPost(student, {
         kind: targetKind,
-        caption: `Shared from ${post.authorName} (${post.authorSchoolId})${
-          post.caption ? `: "${post.caption}"` : ''
-        }`,
-        mediaAssetId: post.mediaAssetId,
-        externalVideoUrl: post.externalVideoUrl,
-        videoSourceType: post.videoSourceType,
+        caption: note.trim(),
+        sharedPostId: post.sharedPostId || post.id,
+        sharedPostSnapshot: sourceSnap,
+        mediaAssetId: '',
+        externalVideoUrl: '',
+        videoSourceType: 'none',
       });
       void recordPostShare(post, student, 'repost').catch(() => {});
       if (attemptRef.current !== myAttempt) return;
@@ -118,6 +148,29 @@ export const ShareModal: React.FC<ShareModalProps> = ({
       if (attemptRef.current === myAttempt) {
         setReposting(false);
       }
+    }
+  };
+
+  const handleSendInMessenger = async (friend: StudentProfile) => {
+    if (!post || sendingUid || sentUids.has(friend.uid)) return;
+    setSendingUid(friend.uid);
+    setError(null);
+    try {
+      const preview = post.caption
+        ? `"${post.caption.slice(0, 90)}"`
+        : `a ${post.kind} by ${post.authorName}`;
+      await sendDirectMessage(
+        student,
+        friend.uid,
+        `Shared ${post.authorName}'s post: ${preview}\n${shareUrl}`
+      );
+      setSentUids((prev) => new Set(prev).add(friend.uid));
+      void recordPostShare(post, student, 'copy_link').catch(() => {});
+      onShareSuccess(`Sent to ${friend.fullName} in Messenger.`);
+    } catch (err) {
+      setError(getReadableErrorMessage(err, 'Could not send post in Messenger.'));
+    } finally {
+      setSendingUid(null);
     }
   };
 
@@ -153,32 +206,31 @@ export const ShareModal: React.FC<ShareModalProps> = ({
               </button>
             </div>
 
-            <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-4 space-y-3.5">
+            <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-4 space-y-3.5 max-h-[82dvh] overflow-y-auto">
               {error && (
                 <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-[#E41E3F]">
                   {error}
                 </div>
               )}
 
-              <div className="p-3 rounded-xl bg-[#F0F2F5] border border-[#E4E6EB] flex items-center justify-between gap-2">
-                <span className="text-xs font-mono-tabular text-[#65676B] truncate">{shareUrl}</span>
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.95 }}
-                  onClick={handleCopyLink}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors shrink-0 ${
-                    copied
-                      ? 'bg-[#E7F3FF] border-[#1877F2]/30 text-[#1877F2]'
-                      : 'bg-white border-[#E4E6EB] text-[#050505] hover:bg-[#E4E6EB]/70'
-                  }`}
-                >
-                  {copied ? (
-                    <Check className="w-3.5 h-3.5 text-[#31A24C]" />
-                  ) : (
-                    <Copy className="w-3.5 h-3.5" />
-                  )}
-                  <span>{copied ? 'Copied' : 'Copy link'}</span>
-                </motion.button>
+              {/* Author + Custom Repost Note */}
+              <div className="flex items-start gap-2.5">
+                <AssetImage
+                  src={student.avatarUrl}
+                  alt={student.fullName}
+                  className="w-9 h-9 rounded-full object-cover border border-[#E4E6EB] shrink-0"
+                />
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold text-[#050505]">{student.fullName}</p>
+                  <textarea
+                    rows={2}
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    maxLength={SCHEMA_LIMITS.captionMax}
+                    placeholder="Say something about this..."
+                    className="mt-1 w-full bg-transparent text-sm text-[#050505] placeholder:text-[#65676B] focus:outline-none resize-none"
+                  />
+                </div>
               </div>
 
               <motion.button
@@ -200,6 +252,77 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                   </>
                 )}
               </motion.button>
+
+              {/* Send in Messenger Row */}
+              {friends.length > 0 && (
+                <div className="pt-1 border-t border-[#E4E6EB] space-y-2">
+                  <p className="text-xs font-bold text-[#65676B] uppercase tracking-wide flex items-center gap-1.5">
+                    <MessageCircle className="w-3.5 h-3.5 text-[#1877F2]" />
+                    Send in Messenger
+                  </p>
+                  <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-1">
+                    {friends.slice(0, 12).map((friend) => {
+                      const sent = sentUids.has(friend.uid);
+                      const sending = sendingUid === friend.uid;
+                      return (
+                        <button
+                          key={friend.uid}
+                          type="button"
+                          onClick={() => void handleSendInMessenger(friend)}
+                          disabled={sending || sent}
+                          className="w-16 shrink-0 flex flex-col items-center gap-1 group"
+                        >
+                          <div className="relative">
+                            <AssetImage
+                              src={friend.avatarUrl}
+                              alt={friend.fullName}
+                              className="w-11 h-11 rounded-full object-cover border border-[#E4E6EB] group-hover:scale-105 transition-transform"
+                            />
+                            <span
+                              className={`absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full flex items-center justify-center text-white shadow-xs ${
+                                sent ? 'bg-[#31A24C]' : 'bg-[#1877F2]'
+                              }`}
+                            >
+                              {sending ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : sent ? (
+                                <Check className="w-3 h-3" />
+                              ) : (
+                                <Send className="w-2.5 h-2.5" />
+                              )}
+                            </span>
+                          </div>
+                          <span className="text-[11px] font-medium text-[#050505] truncate w-full text-center">
+                            {friend.fullName.split(' ')[0]}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Copy Link Row */}
+              <div className="p-2.5 rounded-xl bg-[#F0F2F5] border border-[#E4E6EB] flex items-center justify-between gap-2">
+                <span className="text-xs font-mono-tabular text-[#65676B] truncate">{shareUrl}</span>
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.95 }}
+                  onClick={handleCopyLink}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors shrink-0 ${
+                    copied
+                      ? 'bg-[#E7F3FF] border-[#1877F2]/30 text-[#1877F2]'
+                      : 'bg-white border-[#E4E6EB] text-[#050505] hover:bg-[#E4E6EB]/70'
+                  }`}
+                >
+                  {copied ? (
+                    <Check className="w-3.5 h-3.5 text-[#31A24C]" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                  <span>{copied ? 'Copied' : 'Copy link'}</span>
+                </motion.button>
+              </div>
             </div>
           </motion.div>
         </motion.div>

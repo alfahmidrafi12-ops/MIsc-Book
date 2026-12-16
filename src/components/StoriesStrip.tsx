@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { Clapperboard, Plus, Sparkles } from 'lucide-react';
-import { CampusPost, StudentProfile } from '../types/campus';
+import { CampusPost, POST_BG_PRESETS, StudentProfile } from '../types/campus';
 import { getTimestampMillis } from '../lib/campusService';
 import { getCachedMedia, loadMediaAssetUrl } from '../lib/mediaPipeline';
 import { AssetImage } from './AssetImage';
@@ -9,6 +9,31 @@ import { VerifiedBadge } from './VerifiedBadge';
 import { AppleEmojiText } from './AppleEmoji';
 
 const STORY_TTL_MS = 24 * 60 * 60 * 1000;
+const VIEWED_STORIES_KEY = 'misc_viewed_stories';
+
+export function readViewedStoryIds(): Set<string> {
+  try {
+    const raw = window.localStorage.getItem(VIEWED_STORIES_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw) as string[];
+    return Array.isArray(parsed) ? new Set(parsed) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+export function markStoryViewed(storyId: string): void {
+  try {
+    const existing = readViewedStoryIds();
+    if (existing.has(storyId)) return;
+    existing.add(storyId);
+    const trimmed = Array.from(existing).slice(-120);
+    window.localStorage.setItem(VIEWED_STORIES_KEY, JSON.stringify(trimmed));
+    window.dispatchEvent(new CustomEvent('misc-story-viewed'));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export function isActiveStoryPost(post: CampusPost, nowMs = Date.now()): boolean {
   if (post.kind !== 'story') return false;
@@ -74,9 +99,19 @@ const StoryTileThumb: React.FC<{ post: CampusPost }> = ({ post }) => {
     );
   }
 
+  const bgPreset = post.bgStyle ? POST_BG_PRESETS.find((b) => b.id === post.bgStyle) : undefined;
+
   return (
-    <div className="w-full h-full bg-gradient-to-br from-[#1877F2] via-[#4599FF] to-[#00B2FF] flex items-center justify-center px-2.5 py-6 text-center">
-      <p className="text-[11px] font-semibold text-white leading-snug line-clamp-4 drop-shadow-xs">
+    <div
+      className={`w-full h-full ${
+        bgPreset?.className || 'bg-gradient-to-br from-[#1877F2] via-[#4599FF] to-[#00B2FF]'
+      } flex items-center justify-center px-2.5 py-6 text-center`}
+    >
+      <p
+        className={`text-[11px] font-semibold leading-snug line-clamp-4 drop-shadow-xs ${
+          bgPreset?.textClass || 'text-white'
+        }`}
+      >
         <AppleEmojiText text={post.caption || post.feeling || 'Story'} />
       </p>
     </div>
@@ -90,11 +125,18 @@ export const StoriesStrip: React.FC<StoriesStripProps> = ({
   onCreateStoryOrReel,
   onSelectStoryIndex,
 }) => {
+  const [viewedIds, setViewedIds] = useState<Set<string>>(() => readViewedStoryIds());
+
+  useEffect(() => {
+    const syncViewed = () => setViewedIds(readViewedStoryIds());
+    window.addEventListener('misc-story-viewed', syncViewed);
+    return () => window.removeEventListener('misc-story-viewed', syncViewed);
+  }, []);
+
   const { authorCards, orderedStories } = useMemo(() => {
     const nowMs = Date.now();
     const activeStories = posts.filter((p) => isActiveStoryPost(p, nowMs));
 
-    // Group active 24h stories by author while keeping newest story as tile cover
     const grouped = new Map<string, CampusPost[]>();
     for (const story of activeStories) {
       const list = grouped.get(story.authorUid);
@@ -102,7 +144,13 @@ export const StoriesStrip: React.FC<StoriesStripProps> = ({
       else grouped.set(story.authorUid, [story]);
     }
 
-    const cards: { authorUid: string; cover: CampusPost; count: number; startIndex: number }[] = [];
+    const cards: {
+      authorUid: string;
+      cover: CampusPost;
+      count: number;
+      startIndex: number;
+      allViewed: boolean;
+    }[] = [];
     const flatOrdered: CampusPost[] = [];
 
     for (const [authorUid, items] of grouped.entries()) {
@@ -113,11 +161,12 @@ export const StoriesStrip: React.FC<StoriesStripProps> = ({
         cover: items[0],
         count: items.length,
         startIndex,
+        allViewed: items.every((item) => viewedIds.has(item.id)),
       });
     }
 
     return { authorCards: cards, orderedStories: flatOrdered };
-  }, [posts]);
+  }, [posts, viewedIds]);
 
   return (
     <div className="fb-feed-card px-2.5 py-3 sm:p-3">
@@ -178,7 +227,11 @@ export const StoriesStrip: React.FC<StoriesStripProps> = ({
               >
                 <StoryTileThumb post={post} />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-black/25 group-hover:from-black/85 transition-colors" />
-                <span className="absolute top-2 left-2 w-8 h-8 rounded-full p-[2px] story-ring shadow-sm">
+                <span
+                  className={`absolute top-2 left-2 w-8 h-8 rounded-full p-[2px] shadow-sm ${
+                    card.allViewed ? 'bg-[#CED0D4]' : 'story-ring'
+                  }`}
+                >
                   <AssetImage
                     src={post.authorAvatarUrl}
                     alt={post.authorName}

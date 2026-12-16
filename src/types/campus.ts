@@ -1,7 +1,23 @@
 export type PostKind = 'photo' | 'reel' | 'icon' | 'text' | 'story';
 export type VideoSourceType = 'upload' | 'youtube' | 'link' | 'none';
-export type ActiveTab = 'feed' | 'reels' | 'friends' | 'messages' | 'saved' | 'profile';
-export type ReactionType = 'like' | 'love' | 'haha' | 'wow' | 'clap';
+export type ActiveTab =
+  | 'feed'
+  | 'reels'
+  | 'friends'
+  | 'messages'
+  | 'saved'
+  | 'groups'
+  | 'events'
+  | 'profile';
+export type ReactionType =
+  | 'like'
+  | 'love'
+  | 'care'
+  | 'haha'
+  | 'wow'
+  | 'sad'
+  | 'angry'
+  | 'clap';
 export type AnnouncementPriority = 'info' | 'event' | 'urgent';
 
 export const CAMPUS_LOGO_PATH = '/favicon.svg';
@@ -17,12 +33,179 @@ export const REACTION_OPTIONS: {
   label: string;
   emoji: string;
   colorClass: string;
+  badgeBgClass: string;
 }[] = [
-  { id: 'like', label: 'Like', emoji: '👍', colorClass: 'text-[#1877F2]' },
-  { id: 'love', label: 'Love', emoji: '❤️', colorClass: 'text-[#E41E3F]' },
-  { id: 'haha', label: 'Haha', emoji: '😂', colorClass: 'text-amber-600' },
-  { id: 'wow', label: 'Wow', emoji: '😮', colorClass: 'text-amber-600' },
-  { id: 'clap', label: 'Proud', emoji: '👏', colorClass: 'text-[#31A24C]' },
+  {
+    id: 'like',
+    label: 'Like',
+    emoji: '👍',
+    colorClass: 'text-[#1877F2]',
+    badgeBgClass: 'bg-[#1877F2]',
+  },
+  {
+    id: 'love',
+    label: 'Love',
+    emoji: '❤️',
+    colorClass: 'text-[#F33E58]',
+    badgeBgClass: 'bg-[#F33E58]',
+  },
+  {
+    id: 'care',
+    label: 'Care',
+    emoji: '🥰',
+    colorClass: 'text-[#F7B125]',
+    badgeBgClass: 'bg-[#F7B125]',
+  },
+  {
+    id: 'haha',
+    label: 'Haha',
+    emoji: '😂',
+    colorClass: 'text-[#F7B125]',
+    badgeBgClass: 'bg-[#F7B125]',
+  },
+  {
+    id: 'wow',
+    label: 'Wow',
+    emoji: '😮',
+    colorClass: 'text-[#F7B125]',
+    badgeBgClass: 'bg-[#F7B125]',
+  },
+  {
+    id: 'sad',
+    label: 'Sad',
+    emoji: '😢',
+    colorClass: 'text-[#F7B125]',
+    badgeBgClass: 'bg-[#F7B125]',
+  },
+  {
+    id: 'angry',
+    label: 'Angry',
+    emoji: '😡',
+    colorClass: 'text-[#E9710F]',
+    badgeBgClass: 'bg-[#E9710F]',
+  },
+];
+
+export function getReactionMeta(reaction?: ReactionType | string | null) {
+  if (!reaction) return undefined;
+  if (reaction === 'clap') {
+    return {
+      id: 'clap' as ReactionType,
+      label: 'Proud',
+      emoji: '👏',
+      colorClass: 'text-[#31A24C]',
+      badgeBgClass: 'bg-[#31A24C]',
+    };
+  }
+  return REACTION_OPTIONS.find((r) => r.id === reaction);
+}
+
+export const POST_BG_PRESETS: {
+  id: string;
+  label: string;
+  className: string;
+  swatchClass: string;
+  textClass: string;
+}[] = [
+  {
+    id: '',
+    label: 'Plain',
+    className: '',
+    swatchClass: 'bg-white border-2 border-[#CED0D4]',
+    textClass: 'text-[#050505]',
+  },
+  {
+    id: 'fb-classic',
+    label: 'Facebook Blue',
+    className: 'bg-gradient-to-br from-[#1877F2] via-[#1B64D8] to-[#0E3F8A]',
+    swatchClass: 'bg-gradient-to-br from-[#1877F2] to-[#0E3F8A]',
+    textClass: 'text-white',
+  },
+  {
+    id: 'fb-sunset',
+    label: 'Sunset Glow',
+    className: 'bg-gradient-to-br from-[#FF512F] via-[#F04868] to-[#DD2476]',
+    swatchClass: 'bg-gradient-to-br from-[#FF512F] to-[#DD2476]',
+    textClass: 'text-white',
+  },
+  {
+    id: 'fb-berry',
+    label: 'Royal Berry',
+    className: 'bg-gradient-to-br from-[#7F00FF] via-[#9D24FF] to-[#E100FF]',
+    swatchClass: 'bg-gradient-to-br from-[#7F00FF] to-[#E100FF]',
+    textClass: 'text-white',
+  },
+  {
+    id: 'fb-emerald',
+    label: 'Campus Emerald',
+    className: 'bg-gradient-to-br from-[#11998E] via-[#22B573] to-[#38EF7D]',
+    swatchClass: 'bg-gradient-to-br from-[#11998E] to-[#38EF7D]',
+    textClass: 'text-white',
+  },
+  {
+    id: 'fb-amber',
+    label: 'Golden Hour',
+    className: 'bg-gradient-to-br from-[#F7971E] via-[#F9B208] to-[#FFD200]',
+    swatchClass: 'bg-gradient-to-br from-[#F7971E] to-[#FFD200]',
+    textClass: 'text-slate-950',
+  },
+  {
+    id: 'fb-midnight',
+    label: 'Midnight Slate',
+    className: 'bg-gradient-to-br from-[#1E293B] via-[#0F172A] to-[#020617]',
+    swatchClass: 'bg-gradient-to-br from-[#1E293B] to-[#020617]',
+    textClass: 'text-white',
+  },
+];
+
+export const CHAT_THEME_OPTIONS: {
+  id: string;
+  label: string;
+  bubbleClass: string;
+  accentHex: string;
+  tintClass: string;
+  ringClass: string;
+}[] = [
+  {
+    id: 'classic',
+    label: 'Messenger Blue',
+    bubbleClass: 'bg-[#1877F2] text-white',
+    accentHex: '#1877F2',
+    tintClass: 'bg-[#E7F3FF] text-[#1877F2]',
+    ringClass: 'ring-[#1877F2]',
+  },
+  {
+    id: 'love',
+    label: 'Love Pink',
+    bubbleClass: 'bg-gradient-to-tr from-[#FF3B6F] to-[#FF6B9C] text-white',
+    accentHex: '#FF3B6F',
+    tintClass: 'bg-rose-50 text-[#E11D48]',
+    ringClass: 'ring-[#FF3B6F]',
+  },
+  {
+    id: 'berry',
+    label: 'Grape Violet',
+    bubbleClass: 'bg-gradient-to-tr from-[#6D28D9] to-[#A855F7] text-white',
+    accentHex: '#7C3AED',
+    tintClass: 'bg-violet-50 text-[#7C3AED]',
+    ringClass: 'ring-[#7C3AED]',
+  },
+  {
+    id: 'sunset',
+    label: 'Citrus Sunset',
+    bubbleClass: 'bg-gradient-to-tr from-[#EA580C] to-[#F59E0B] text-white',
+    accentHex: '#EA580C',
+    tintClass: 'bg-orange-50 text-[#EA580C]',
+    ringClass: 'ring-[#EA580C]',
+  },
+  {
+    id: 'emerald',
+    label: 'Fresh Mint',
+    bubbleClass: 'bg-gradient-to-tr from-[#059669] to-[#10B981] text-white',
+    accentHex: '#059669',
+    tintClass: 'bg-emerald-50 text-[#059669]',
+    ringClass: 'ring-[#059669]',
+  },
 ];
 
 export const FEELING_OPTIONS: string[] = [
@@ -51,6 +234,9 @@ export const SCHEMA_LIMITS = {
   bioMax: 280,
   captionMax: 1000,
   feelingMax: 60,
+  locationMax: 80,
+  pollQuestionMax: 200,
+  pollOptionMax: 80,
   commentMin: 1,
   commentMax: 400,
   externalUrlMax: 600,
@@ -59,6 +245,10 @@ export const SCHEMA_LIMITS = {
   announcementMessageMax: 600,
   chatMessageMin: 1,
   chatMessageMax: 1000,
+  groupNameMax: 60,
+  groupDescriptionMax: 300,
+  eventTitleMax: 80,
+  eventDescriptionMax: 400,
 } as const;
 
 export interface StudentProfile {
@@ -80,6 +270,19 @@ export interface StudentProfile {
   updatedAt: unknown;
 }
 
+export interface SharedPostSnapshot {
+  authorUid: string;
+  authorName: string;
+  authorUsername?: string;
+  authorAvatarUrl: string;
+  authorGrade: string;
+  caption: string;
+  mediaAssetId: string;
+  externalVideoUrl: string;
+  videoSourceType: VideoSourceType;
+  bgStyle?: string;
+}
+
 export interface CampusPost {
   id: string;
   authorUid: string;
@@ -92,6 +295,16 @@ export interface CampusPost {
   kind: PostKind;
   caption: string;
   feeling?: string;
+  bgStyle?: string;
+  location?: string;
+  taggedUids?: string[];
+  taggedNames?: string[];
+  sharedPostId?: string;
+  sharedPostSnapshot?: SharedPostSnapshot;
+  pollQuestion?: string;
+  pollOptions?: string[];
+  groupId?: string;
+  groupName?: string;
   mediaAssetId: string;
   externalVideoUrl: string;
   videoSourceType: VideoSourceType;
@@ -107,6 +320,23 @@ export interface CampusPost {
   updatedAt: unknown;
 }
 
+export interface PostReactionRecord {
+  uid: string;
+  postId: string;
+  reaction: ReactionType;
+  reactorName?: string;
+  reactorAvatarUrl?: string;
+  createdAt: unknown;
+}
+
+export interface PollVoteRecord {
+  uid: string;
+  postId: string;
+  optionIndex: number;
+  createdAt: unknown;
+  updatedAt: unknown;
+}
+
 export interface PostComment {
   id: string;
   postId: string;
@@ -115,6 +345,9 @@ export interface PostComment {
   authorSchoolId: string;
   authorBadgeUrl: string;
   text: string;
+  parentCommentId?: string;
+  replyToName?: string;
+  likesCount?: number;
   createdAt: unknown;
 }
 
@@ -150,6 +383,7 @@ export interface ChatThread {
   lastMessageAt: unknown;
   unreadByUid: string;
   unreadCount: number;
+  themeId?: string;
   createdAt: unknown;
   updatedAt: unknown;
 }
@@ -171,10 +405,57 @@ export interface ChatMessage {
   text: string;
   mediaAssetId?: string;
   replyTo?: ChatReplyRef;
+  reactions?: Record<string, string>;
   seenAt?: unknown;
   deletedForUids?: string[];
   deletedForEveryone?: boolean;
   createdAt: unknown;
+}
+
+export interface CampusGroup {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  coverColor: string;
+  creatorUid: string;
+  creatorName: string;
+  membersCount: number;
+  visibility: 'campus';
+  createdAt: unknown;
+  updatedAt: unknown;
+}
+
+export interface CampusGroupMember {
+  uid: string;
+  groupId: string;
+  name: string;
+  avatarUrl: string;
+  role: 'admin' | 'member';
+  joinedAt: unknown;
+}
+
+export interface CampusEvent {
+  id: string;
+  title: string;
+  description: string;
+  location: string;
+  eventDate: string;
+  category: string;
+  creatorUid: string;
+  creatorName: string;
+  goingCount: number;
+  interestedCount: number;
+  visibility: 'campus';
+  createdAt: unknown;
+  updatedAt: unknown;
+}
+
+export interface CampusEventRsvp {
+  uid: string;
+  eventId: string;
+  status: 'going' | 'interested';
+  updatedAt: unknown;
 }
 
 export interface CampusAnnouncement {

@@ -3,11 +3,14 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   BookOpen,
+  CalendarDays,
   Camera,
   Check,
   Clapperboard,
   GraduationCap,
   IdCard,
+  Info,
+  Link2,
   Loader2,
   LogOut,
   MessageCircle,
@@ -27,9 +30,9 @@ import {
   SCHEMA_LIMITS,
   StudentProfile,
 } from '../types/campus';
-import { updateStudentProfile } from '../lib/campusService';
+import { getTimestampMillis, updateStudentProfile } from '../lib/campusService';
 import { getReadableErrorMessage } from '../lib/firebase';
-import { uploadImageAsset } from '../lib/mediaPipeline';
+import { loadMediaAssetUrl, uploadImageAsset } from '../lib/mediaPipeline';
 import { AssetImage } from './AssetImage';
 import { PostCard } from './PostCard';
 import { MediaRenderer } from './MediaRenderer';
@@ -38,12 +41,13 @@ import { CropMode, ImageCropModal } from './ImageCropModal';
 import { VerifiedBadge } from './VerifiedBadge';
 import { AppleEmojiText } from './AppleEmoji';
 
-type ProfileSubTab = 'posts' | 'photos' | 'reels' | 'friends';
+type ProfileSubTab = 'posts' | 'about' | 'photos' | 'reels' | 'friends';
 
 interface StudentProfilePageProps {
   profile: StudentProfile;
   currentUid: string;
   isAdmin?: boolean;
+  isOnline?: boolean;
   studentPosts: CampusPost[];
   allStudents: StudentProfile[];
   friendships: Friendship[];
@@ -54,13 +58,15 @@ interface StudentProfilePageProps {
   onSignOut: () => Promise<void>;
   onOpenCreate: (kind: PostKind) => void;
   onOpenAuthor: (uid: string) => void;
+  onOpenGroup?: (groupId: string) => void;
   onReact: (post: CampusPost, nextReaction: ReactionType | null) => Promise<void>;
   onToggleSave: (postId: string) => Promise<void>;
   onOpenComments: (post: CampusPost) => void;
+  onOpenReactions?: (post: CampusPost) => void;
   onOpenShare: (post: CampusPost) => void;
   onUpdateCaption: (postId: string, caption: string) => Promise<void>;
   onDeletePost: (post: CampusPost) => Promise<void>;
-  onLightboxImage: (src: string, title: string) => void;
+  onLightboxImage: (src: string, title: string, post?: CampusPost) => void;
   onSendFriendRequest: (targetUid: string) => Promise<void>;
   onAcceptFriendRequest: (friendship: Friendship) => Promise<void>;
   onRemoveFriendship: (pairId: string) => Promise<void>;
@@ -71,6 +77,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
   profile,
   currentUid,
   isAdmin = false,
+  isOnline = false,
   studentPosts,
   allStudents,
   friendships,
@@ -81,9 +88,11 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
   onSignOut,
   onOpenCreate,
   onOpenAuthor,
+  onOpenGroup,
   onReact,
   onToggleSave,
   onOpenComments,
+  onOpenReactions,
   onOpenShare,
   onUpdateCaption,
   onDeletePost,
@@ -96,6 +105,11 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
   const isOwnProfile = profile.uid === currentUid;
   const [subTab, setSubTab] = useState<ProfileSubTab>('posts');
   const [editOpen, setEditOpen] = useState(false);
+  const [editingBio, setEditingBio] = useState(false);
+  const [inlineBio, setInlineBio] = useState(profile.bio);
+  const [savingBio, setSavingBio] = useState(false);
+  const [copiedProfileLink, setCopiedProfileLink] = useState(false);
+
   const [fullName, setFullName] = useState(profile.fullName);
   const [username, setUsername] = useState(profile.username || '');
   const [schoolId, setSchoolId] = useState(profile.schoolId);
@@ -133,6 +147,15 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     [studentPosts]
   );
 
+  const joinedLabel = useMemo(() => {
+    const ms = getTimestampMillis(profile.createdAt);
+    if (!ms) return 'Campus Member';
+    return new Date(ms).toLocaleDateString('en-US', {
+      month: 'long',
+      year: 'numeric',
+    });
+  }, [profile.createdAt]);
+
   const openEditModal = () => {
     setFullName(profile.fullName);
     setUsername(profile.username || '');
@@ -142,6 +165,50 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     setBio(profile.bio);
     setError(null);
     setEditOpen(true);
+  };
+
+  const handleSaveInlineBio = async () => {
+    setSavingBio(true);
+    setError(null);
+    try {
+      const updated = await updateStudentProfile(profile, {
+        fullName: profile.fullName,
+        username: profile.username || '',
+        schoolId: profile.schoolId,
+        gradeClass: profile.gradeClass,
+        section: profile.section,
+        bio: inlineBio,
+        avatarUrl: profile.avatarUrl,
+        coverUrl: profile.coverUrl,
+      });
+      onProfileUpdated(updated);
+      setEditingBio(false);
+    } catch (err) {
+      setError(getReadableErrorMessage(err, 'Unable to update bio.'));
+    } finally {
+      setSavingBio(false);
+    }
+  };
+
+  const handleShareProfileLink = async () => {
+    const url = `${window.location.origin}/?student=${encodeURIComponent(profile.uid)}`;
+    try {
+      await navigator.clipboard?.writeText(url);
+      setCopiedProfileLink(true);
+      window.setTimeout(() => setCopiedProfileLink(false), 2000);
+    } catch {
+      // Ignore clipboard failures
+    }
+  };
+
+  const handleOpenAssetLightbox = async (token: string | undefined, label: string) => {
+    if (!token) return;
+    if (token.startsWith('asset:')) {
+      const url = await loadMediaAssetUrl(token.slice(6));
+      if (url) onLightboxImage(url, label);
+    } else {
+      onLightboxImage(token, label);
+    }
   };
 
   const handlePhotoSelect = (
@@ -246,12 +313,14 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
   const tabs: { id: ProfileSubTab; label: string }[] = isOwnProfile
     ? [
         { id: 'posts', label: 'Posts' },
+        { id: 'about', label: 'About' },
         { id: 'photos', label: 'Photos' },
         { id: 'reels', label: 'Reels' },
         { id: 'friends', label: 'Friends' },
       ]
     : [
         { id: 'posts', label: 'Posts' },
+        { id: 'about', label: 'About' },
         { id: 'photos', label: 'Photos' },
         { id: 'reels', label: 'Reels' },
       ];
@@ -276,6 +345,24 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
             Back to Feed
           </button>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleShareProfileLink()}
+              className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg bg-[#F0F2F5] hover:bg-[#E4E6EB] text-[11px] font-semibold text-[#050505] transition-colors"
+            >
+              {copiedProfileLink ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-[#31A24C]" />
+                  <span>Link Copied</span>
+                </>
+              ) : (
+                <>
+                  <Link2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Copy Profile Link</span>
+                  <span className="sm:hidden">Share</span>
+                </>
+              )}
+            </button>
             <span className="text-xs font-mono-tabular text-slate-400">{profile.schoolId}</span>
             {isOwnProfile && (
               <button
@@ -291,7 +378,16 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
         </div>
 
         {/* Cover Photo */}
-        <div className="relative h-44 sm:h-72 bg-gradient-to-r from-[#1877F2] via-[#155CC2] to-[#0E3F8A]">
+        <div
+          onClick={() => {
+            if (profile.coverUrl) {
+              void handleOpenAssetLightbox(profile.coverUrl, `${profile.fullName} · Cover Photo`);
+            }
+          }}
+          className={`relative h-44 sm:h-72 bg-gradient-to-r from-[#1877F2] via-[#155CC2] to-[#0E3F8A] ${
+            profile.coverUrl ? 'cursor-pointer' : ''
+          }`}
+        >
           {profile.coverUrl && (
             <AssetImage
               src={profile.coverUrl}
@@ -302,7 +398,10 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent pointer-events-none" />
 
           {isOwnProfile && (
-            <div className="absolute bottom-3 right-3 z-20 flex items-center gap-2">
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="absolute bottom-3 right-3 z-20 flex items-center gap-2"
+            >
               {profile.coverUrl && (
                 <button
                   type="button"
@@ -339,11 +438,25 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 -mt-14 sm:-mt-16 relative z-10">
             <div className="flex flex-col sm:flex-row sm:items-end gap-3 sm:gap-5">
               <div className="relative w-28 h-28 sm:w-40 sm:h-40 shrink-0">
-                <AssetImage
-                  src={profile.avatarUrl}
-                  alt={profile.fullName}
-                  className="w-28 h-28 sm:w-40 sm:h-40 rounded-full object-cover border-4 border-white bg-white shadow-md"
-                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    void handleOpenAssetLightbox(profile.avatarUrl, `${profile.fullName} · Profile Photo`)
+                  }
+                  className="w-full h-full rounded-full overflow-hidden block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1877F2]"
+                >
+                  <AssetImage
+                    src={profile.avatarUrl}
+                    alt={profile.fullName}
+                    className="w-28 h-28 sm:w-40 sm:h-40 rounded-full object-cover border-4 border-white bg-white shadow-md"
+                  />
+                </button>
+                {isOnline && (
+                  <span
+                    title="Online now"
+                    className="absolute bottom-2 left-2 w-4 h-4 rounded-full bg-[#31A24C] border-2 border-white shadow-xs"
+                  />
+                )}
                 {isOwnProfile && (
                   <label
                     title="Upload and crop profile picture"
@@ -542,12 +655,65 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
         <aside className="lg:col-span-5 space-y-4">
           <div className="fb-feed-card p-4 sm:p-5 space-y-3.5">
             <h2 className="font-display text-lg font-bold text-[#050505]">Intro</h2>
-            {profile.bio ? (
-              <p className="text-[15px] text-[#050505] leading-relaxed text-center py-1">
-                <AppleEmojiText text={profile.bio} />
-              </p>
+
+            {editingBio && isOwnProfile ? (
+              <div className="space-y-2">
+                <textarea
+                  rows={3}
+                  value={inlineBio}
+                  onChange={(e) => setInlineBio(e.target.value)}
+                  maxLength={SCHEMA_LIMITS.bioMax}
+                  placeholder="Describe who you are..."
+                  className="w-full px-3 py-2 rounded-xl border border-[#1877F2] text-sm text-[#050505] resize-none focus:outline-none"
+                />
+                <div className="flex items-center justify-between text-[11px] text-[#65676B]">
+                  <span>
+                    {inlineBio.length}/{SCHEMA_LIMITS.bioMax}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingBio(false);
+                        setInlineBio(profile.bio);
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-[#E4E6EB] text-[#050505] font-semibold"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingBio}
+                      onClick={() => void handleSaveInlineBio()}
+                      className="px-3 py-1.5 rounded-lg bg-[#1877F2] text-white font-semibold disabled:opacity-60"
+                    >
+                      {savingBio ? 'Saving...' : 'Save'}
+                    </button>
+                  </div>
+                </div>
+              </div>
             ) : (
-              <p className="text-xs text-[#65676B] text-center py-1">No bio added yet.</p>
+              <>
+                {profile.bio ? (
+                  <p className="text-[15px] text-[#050505] leading-relaxed text-center py-1">
+                    <AppleEmojiText text={profile.bio} />
+                  </p>
+                ) : (
+                  <p className="text-xs text-[#65676B] text-center py-1">No bio added yet.</p>
+                )}
+                {isOwnProfile && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInlineBio(profile.bio);
+                      setEditingBio(true);
+                    }}
+                    className="w-full h-9 rounded-lg bg-[#E4E6EB] hover:bg-[#D8DADF] text-[13.5px] font-semibold text-[#050505] transition-colors"
+                  >
+                    {profile.bio ? 'Edit bio' : 'Add bio'}
+                  </button>
+                )}
+              </>
             )}
 
             <div className="space-y-2.5 pt-2.5 border-t border-[#E4E6EB] text-[14px] text-[#050505]">
@@ -581,6 +747,12 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   </span>
                 </div>
               )}
+              <div className="flex items-center gap-2.5">
+                <CalendarDays className="w-4 h-4 text-[#65676B] shrink-0" />
+                <span>
+                  Joined <strong>{joinedLabel}</strong>
+                </span>
+              </div>
             </div>
 
             {isOwnProfile && (
@@ -619,7 +791,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                         alt={p.caption || 'Photo'}
                         compact
                         onImageClick={(src) =>
-                          onLightboxImage(src, `${profile.fullName} · ${profile.schoolId}`)
+                          onLightboxImage(src, `${profile.fullName} · ${profile.schoolId}`, p)
                         }
                       />
                     </div>
@@ -718,16 +890,82 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                       onReact={onReact}
                       onToggleSave={onToggleSave}
                       onOpenComments={onOpenComments}
+                      onOpenReactions={onOpenReactions}
                       onOpenShare={onOpenShare}
                       onUpdateCaption={onUpdateCaption}
                       onDeletePost={onDeletePost}
                       onOpenAuthor={onOpenAuthor}
+                      onOpenGroup={onOpenGroup}
                       onLightboxImage={onLightboxImage}
                     />
                   ))}
                 </div>
               )}
             </>
+          )}
+
+          {subTab === 'about' && (
+            <div className="fb-feed-card p-5 space-y-4">
+              <div className="flex items-center justify-between border-b border-[#E4E6EB] pb-3">
+                <div className="flex items-center gap-2">
+                  <Info className="w-5 h-5 text-[#1877F2]" />
+                  <h2 className="font-display text-lg font-bold text-[#050505]">
+                    About {profile.fullName.split(' ')[0]}
+                  </h2>
+                </div>
+                {isOwnProfile && (
+                  <button
+                    type="button"
+                    onClick={openEditModal}
+                    className="text-xs font-semibold text-[#1877F2] hover:underline"
+                  >
+                    Edit Info
+                  </button>
+                )}
+              </div>
+
+              <div className="space-y-3 text-sm text-[#050505]">
+                <div className="p-3 rounded-xl bg-[#F0F2F5]/65">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-[#65676B] mb-1">
+                    Bio
+                  </p>
+                  <p className="leading-relaxed">
+                    {profile.bio ? (
+                      <AppleEmojiText text={profile.bio} />
+                    ) : (
+                      <span className="text-[#65676B]">No bio added yet.</span>
+                    )}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-3 rounded-xl border border-[#E4E6EB]">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-[#65676B]">
+                      Class / Grade
+                    </p>
+                    <p className="font-semibold mt-0.5">{profile.gradeClass}</p>
+                  </div>
+                  <div className="p-3 rounded-xl border border-[#E4E6EB]">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-[#65676B]">
+                      Section
+                    </p>
+                    <p className="font-semibold mt-0.5">{profile.section || 'Not specified'}</p>
+                  </div>
+                  <div className="p-3 rounded-xl border border-[#E4E6EB]">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-[#65676B]">
+                      School ID
+                    </p>
+                    <p className="font-mono-tabular font-semibold mt-0.5">{profile.schoolId}</p>
+                  </div>
+                  <div className="p-3 rounded-xl border border-[#E4E6EB]">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-[#65676B]">
+                      Joined MISC Book
+                    </p>
+                    <p className="font-semibold mt-0.5">{joinedLabel}</p>
+                  </div>
+                </div>
+              </div>
+            </div>
           )}
 
           {subTab === 'photos' && (
@@ -751,7 +989,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                           alt={p.caption || 'Photo'}
                           compact
                           onImageClick={(src) =>
-                            onLightboxImage(src, `${profile.fullName} · ${profile.schoolId}`)
+                            onLightboxImage(src, `${profile.fullName} · ${profile.schoolId}`, p)
                           }
                         />
                       </div>
@@ -782,10 +1020,12 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     onReact={onReact}
                     onToggleSave={onToggleSave}
                     onOpenComments={onOpenComments}
+                    onOpenReactions={onOpenReactions}
                     onOpenShare={onOpenShare}
                     onUpdateCaption={onUpdateCaption}
                     onDeletePost={onDeletePost}
                     onOpenAuthor={onOpenAuthor}
+                    onOpenGroup={onOpenGroup}
                     onLightboxImage={onLightboxImage}
                   />
                 ))
@@ -889,7 +1129,6 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   </div>
                 )}
 
-                {/* Quick Profile Picture & Cover Photo Uploaders inside Edit Profile */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-2 border-b border-[#E4E6EB]">
                   <div className="p-3 rounded-xl bg-[#F0F2F5]/75 border border-[#E4E6EB] flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0">
