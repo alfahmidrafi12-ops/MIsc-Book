@@ -1269,10 +1269,12 @@ function CampusWorkspace() {
       />
 
       <main
-        className={`max-w-7xl mx-auto px-0 sm:px-6 lg:px-8 ${
-          activeTab === 'messages' || activeTab === 'reels'
-            ? 'pt-0 sm:pt-5 pb-0 md:pb-6'
-            : 'pt-2 sm:pt-5 pb-[76px] md:pb-10'
+        className={`${
+          activeTab === 'feed'
+            ? 'w-full px-0 sm:px-3 lg:px-4 pt-2 sm:pt-4 pb-[76px] md:pb-10'
+            : activeTab === 'messages' || activeTab === 'reels'
+              ? 'max-w-7xl mx-auto px-0 sm:px-6 lg:px-8 pt-0 sm:pt-5 pb-0 md:pb-6'
+              : 'max-w-7xl mx-auto px-0 sm:px-6 lg:px-8 pt-2 sm:pt-5 pb-[76px] md:pb-10'
         }`}
       >
         <AnimatePresence mode="wait">
@@ -1283,67 +1285,40 @@ function CampusWorkspace() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
+              className="w-full flex items-start justify-between gap-4"
             >
-              {/* Facebook Left Sidebar */}
-              <aside className="hidden lg:block lg:col-span-3 space-y-1.5 sticky top-20">
+              {/* Facebook Left Sidebar (Pinned Left Edge) */}
+              <aside className="hidden lg:flex lg:flex-col w-[260px] xl:w-[300px] 2xl:w-[340px] shrink-0 sticky top-[68px] max-h-[calc(100vh-76px)] overflow-y-auto no-scrollbar pb-4 space-y-0.5">
                 <button
                   type="button"
                   onClick={() => openProfilePage(student)}
-                  className="w-full p-2.5 rounded-xl hover:bg-white/90 hover:shadow-xs flex items-center gap-3 text-left transition-all duration-150"
+                  className="w-full px-2 py-2 rounded-lg hover:bg-[#E4E6EB]/75 flex items-center gap-3 text-left transition-colors"
                 >
                   <AssetImage
                     src={student.avatarUrl}
                     alt={student.fullName}
                     eager
-                    className="w-10 h-10 rounded-full object-cover border border-[#E4E6EB] bg-white shrink-0"
+                    className="w-9 h-9 rounded-full object-cover border border-[#E4E6EB] bg-white shrink-0"
                   />
-                  <div className="min-w-0 flex-1">
-                    <span className="font-semibold text-sm text-[#050505] flex items-center gap-1 min-w-0">
-                      <span className="truncate">{student.fullName}</span>
-                      {student.isVerified && <VerifiedBadge size="xs" />}
-                    </span>
-                    <p className="text-xs text-[#65676B] font-mono-tabular truncate">
-                      {student.schoolId} · {student.gradeClass}
-                    </p>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('feed')}
-                  className="w-full px-3 py-2.5 rounded-xl bg-[#E7F3FF] text-[#1877F2] font-semibold text-sm flex items-center gap-3 shadow-2xs"
-                >
-                  <span className="w-8 h-8 rounded-full bg-[#1877F2] text-white flex items-center justify-center">
-                    <FbHomeIcon active className="w-[18px] h-[18px]" />
+                  <span className="font-medium text-[15px] text-[#050505] flex items-center gap-1 min-w-0">
+                    <span className="truncate">{student.fullName}</span>
+                    {student.isVerified && <VerifiedBadge size="xs" />}
                   </span>
-                  <span>Feed</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('reels')}
-                  className="w-full px-3 py-2.5 rounded-xl hover:bg-[#E4E6EB]/70 text-[#050505] font-semibold text-sm flex items-center gap-3 transition-colors"
-                >
-                  <span className="w-8 h-8 flex items-center justify-center">
-                    <FbReelsColorIcon className="w-7 h-7" />
-                  </span>
-                  <span>Reels</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setActiveTab('friends')}
-                  className="w-full px-3 py-2.5 rounded-xl hover:bg-[#E4E6EB]/70 text-[#050505] font-semibold text-sm flex items-center justify-between transition-colors"
+                  className="w-full px-2 py-2 rounded-lg hover:bg-[#E4E6EB]/75 text-[#050505] font-medium text-[15px] flex items-center justify-between transition-colors"
                 >
                   <span className="flex items-center gap-3">
-                    <span className="w-8 h-8 rounded-full bg-[#E7F3FF] text-[#1877F2] flex items-center justify-center">
-                      <FbFriendsIcon active className="w-5 h-5" />
+                    <span className="w-9 h-9 flex items-center justify-center text-[#1877F2]">
+                      <FbFriendsIcon active className="w-7 h-7" />
                     </span>
                     <span>Friends</span>
                   </span>
                   {incomingRequests.length > 0 && (
-                    <span className="px-2 py-0.5 rounded-full bg-[#1877F2] text-white text-xs font-mono-tabular">
+                    <span className="px-2 py-0.5 rounded-full bg-[#E41E3F] text-white text-xs font-mono-tabular font-semibold">
                       {incomingRequests.length}
                     </span>
                   )}
@@ -1351,18 +1326,18 @@ function CampusWorkspace() {
 
                 <button
                   type="button"
-                  onClick={() => setActiveTab('messages')}
-                  className="w-full px-3 py-2.5 rounded-xl hover:bg-[#E4E6EB]/70 text-[#050505] font-semibold text-sm flex items-center justify-between transition-colors"
+                  onClick={() => setActiveTab('saved')}
+                  className="w-full px-2 py-2 rounded-lg hover:bg-[#E4E6EB]/75 text-[#050505] font-medium text-[15px] flex items-center justify-between transition-colors"
                 >
                   <span className="flex items-center gap-3">
-                    <span className="w-8 h-8 flex items-center justify-center">
-                      <FbMessengerIcon color className="w-7 h-7" />
+                    <span className="w-9 h-9 flex items-center justify-center text-[#9333EA]">
+                      <FbSavedIcon active className="w-6 h-6" />
                     </span>
-                    <span>Messages</span>
+                    <span>Saved</span>
                   </span>
-                  {unreadMessagesCount > 0 && (
-                    <span className="px-2 py-0.5 rounded-full bg-[#E41E3F] text-white text-xs font-mono-tabular">
-                      {unreadMessagesCount}
+                  {savedPosts.length > 0 && (
+                    <span className="text-xs font-mono-tabular text-[#65676B]">
+                      {savedPosts.length}
                     </span>
                   )}
                 </button>
@@ -1370,10 +1345,10 @@ function CampusWorkspace() {
                 <button
                   type="button"
                   onClick={() => setActiveTab('groups')}
-                  className="w-full px-3 py-2.5 rounded-xl hover:bg-[#E4E6EB]/70 text-[#050505] font-semibold text-sm flex items-center justify-between transition-colors"
+                  className="w-full px-2 py-2 rounded-lg hover:bg-[#E4E6EB]/75 text-[#050505] font-medium text-[15px] flex items-center justify-between transition-colors"
                 >
                   <span className="flex items-center gap-3">
-                    <span className="w-8 h-8 rounded-full bg-[#E7F3FF] text-[#1877F2] flex items-center justify-center">
+                    <span className="w-9 h-9 rounded-full bg-[#1877F2] text-white flex items-center justify-center">
                       <FbGroupsIcon active className="w-5 h-5" />
                     </span>
                     <span>Groups</span>
@@ -1387,12 +1362,34 @@ function CampusWorkspace() {
 
                 <button
                   type="button"
+                  onClick={() => setActiveTab('reels')}
+                  className="w-full px-2 py-2 rounded-lg hover:bg-[#E4E6EB]/75 text-[#050505] font-medium text-[15px] flex items-center gap-3 transition-colors"
+                >
+                  <span className="w-9 h-9 flex items-center justify-center">
+                    <FbReelsColorIcon className="w-7 h-7" />
+                  </span>
+                  <span>Reels</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('feed')}
+                  className="w-full px-2 py-2 rounded-lg bg-[#E4E6EB]/65 text-[#050505] font-semibold text-[15px] flex items-center gap-3 transition-colors"
+                >
+                  <span className="w-9 h-9 flex items-center justify-center text-[#1877F2]">
+                    <FbHomeIcon active className="w-7 h-7" />
+                  </span>
+                  <span>Feeds</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => setActiveTab('events')}
-                  className="w-full px-3 py-2.5 rounded-xl hover:bg-[#E4E6EB]/70 text-[#050505] font-semibold text-sm flex items-center justify-between transition-colors"
+                  className="w-full px-2 py-2 rounded-lg hover:bg-[#E4E6EB]/75 text-[#050505] font-medium text-[15px] flex items-center justify-between transition-colors"
                 >
                   <span className="flex items-center gap-3">
-                    <span className="w-8 h-8 flex items-center justify-center">
-                      <FbEventsColorIcon className="w-6 h-6" />
+                    <span className="w-9 h-9 flex items-center justify-center">
+                      <FbEventsColorIcon className="w-7 h-7" />
                     </span>
                     <span>Events</span>
                   </span>
@@ -1405,18 +1402,18 @@ function CampusWorkspace() {
 
                 <button
                   type="button"
-                  onClick={() => setActiveTab('saved')}
-                  className="w-full px-3 py-2.5 rounded-xl hover:bg-[#E4E6EB]/70 text-[#050505] font-semibold text-sm flex items-center justify-between transition-colors"
+                  onClick={() => setActiveTab('messages')}
+                  className="w-full px-2 py-2 rounded-lg hover:bg-[#E4E6EB]/75 text-[#050505] font-medium text-[15px] flex items-center justify-between transition-colors"
                 >
                   <span className="flex items-center gap-3">
-                    <span className="w-8 h-8 rounded-full bg-purple-100 text-[#9333EA] flex items-center justify-center">
-                      <FbSavedIcon active className="w-[18px] h-[18px]" />
+                    <span className="w-9 h-9 flex items-center justify-center">
+                      <FbMessengerIcon color className="w-7 h-7" />
                     </span>
-                    <span>Saved Posts</span>
+                    <span>Messenger</span>
                   </span>
-                  {savedPosts.length > 0 && (
-                    <span className="text-xs font-mono-tabular text-[#65676B]">
-                      {savedPosts.length}
+                  {unreadMessagesCount > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-[#E41E3F] text-white text-xs font-mono-tabular font-semibold">
+                      {unreadMessagesCount}
                     </span>
                   )}
                 </button>
@@ -1424,25 +1421,25 @@ function CampusWorkspace() {
                 <button
                   type="button"
                   onClick={() => openProfilePage(student)}
-                  className="w-full px-3 py-2.5 rounded-xl hover:bg-[#E4E6EB]/70 text-[#050505] font-semibold text-sm flex items-center gap-3 transition-colors"
+                  className="w-full px-2 py-2 rounded-lg hover:bg-[#E4E6EB]/75 text-[#050505] font-medium text-[15px] flex items-center gap-3 transition-colors"
                 >
-                  <span className="w-8 h-8 rounded-full bg-[#E7F3FF] text-[#1877F2] flex items-center justify-center">
-                    <FbUserIcon active className="w-[18px] h-[18px]" />
+                  <span className="w-9 h-9 rounded-full bg-[#E4E6EB] text-[#050505] flex items-center justify-center">
+                    <FbUserIcon active className="w-5 h-5" />
                   </span>
-                  <span>My Profile</span>
+                  <span>Profile</span>
                 </button>
 
-                <div className="pt-2">
+                <div className="pt-3">
                   <PWAInstallButton variant="card" />
                 </div>
 
-                <p className="px-3 pt-2 text-[11px] text-[#65676B] leading-relaxed">
+                <p className="px-2 pt-3 text-[12px] text-[#65676B] leading-relaxed">
                   MISC Students Book · Campus Social · 2026
                 </p>
               </aside>
 
-              {/* Facebook Center Feed Stream */}
-              <section className="lg:col-span-6 w-full max-w-[640px] mx-auto space-y-2 sm:space-y-4">
+              {/* Facebook Center Feed Stream (Mathematically Centered Under Nav Tabs) */}
+              <section className="w-full max-w-[590px] xl:max-w-[620px] mx-auto min-w-0 space-y-2.5 sm:space-y-4">
                 {unreadMessageThreads.length > 0 && (
                   <div className="lg:hidden px-2.5 sm:px-0">
                     {(() => {
@@ -1854,21 +1851,21 @@ function CampusWorkspace() {
                 )}
               </section>
 
-              {/* Facebook Right Rail: Campus Notices, Friend Requests & Classmates */}
-              <aside className="hidden lg:block lg:col-span-3 space-y-4 sticky top-20">
+              {/* Facebook Right Rail (Pinned Right Edge): Notices, Friend Requests & Contacts */}
+              <aside className="hidden lg:flex lg:flex-col w-[260px] xl:w-[300px] 2xl:w-[340px] shrink-0 sticky top-[68px] max-h-[calc(100vh-76px)] overflow-y-auto no-scrollbar pb-4 space-y-4">
                 {announcements.length > 0 && (
-                  <div className="fb-card p-4 space-y-3">
+                  <div className="space-y-2.5 px-1">
                     <div className="flex items-center gap-2">
-                      <Megaphone className="w-4 h-4 text-[#1877F2]" />
-                      <h2 className="font-display text-sm font-bold text-[#050505]">
+                      <Megaphone className="w-4 h-4 text-[#65676B]" />
+                      <h2 className="font-display text-[15px] font-semibold text-[#65676B]">
                         Campus Notices
                       </h2>
                     </div>
-                    <div className="space-y-2.5">
+                    <div className="space-y-2">
                       {announcements.slice(0, 3).map((a) => (
                         <div
                           key={a.id}
-                          className="p-3 rounded-xl bg-[#F0F2F5]/80 border border-[#E4E6EB] space-y-1"
+                          className="p-3 rounded-xl bg-white border border-[#E4E6EB] shadow-2xs space-y-1"
                         >
                           <div className="flex items-center gap-1.5">
                             <span
@@ -1894,25 +1891,25 @@ function CampusWorkspace() {
                 )}
 
                 {incomingRequests.length > 0 && (
-                  <div className="fb-card p-4 space-y-3">
+                  <div className={`space-y-2.5 px-1 ${announcements.length > 0 ? 'border-t border-[#CED0D4] pt-3' : ''}`}>
                     <div className="flex items-center justify-between">
-                      <h2 className="font-display text-sm font-bold text-[#050505]">
-                        Friend Requests
+                      <h2 className="font-display text-[15px] font-semibold text-[#65676B]">
+                        Friend requests
                       </h2>
                       <button
                         type="button"
                         onClick={() => setActiveTab('friends')}
-                        className="text-xs font-semibold text-[#1877F2] hover:underline"
+                        className="text-xs font-medium text-[#1877F2] hover:bg-[#E7F3FF] px-2 py-1 rounded-md transition-colors"
                       >
-                        See All
+                        See all
                       </button>
                     </div>
-                    <div className="space-y-3">
+                    <div className="space-y-2.5">
                       {incomingRequests.slice(0, 3).map((req) => {
                         const requester = studentsByUid[req.requesterUid];
                         if (!requester) return null;
                         return (
-                          <div key={req.id} className="space-y-2">
+                          <div key={req.id} className="p-2 rounded-xl hover:bg-[#E4E6EB]/55 transition-colors space-y-2">
                             <button
                               type="button"
                               onClick={() => openProfilePage(requester)}
@@ -1921,10 +1918,10 @@ function CampusWorkspace() {
                               <AssetImage
                                 src={requester.avatarUrl}
                                 alt={requester.fullName}
-                                className="w-9 h-9 rounded-full object-cover border border-[#E4E6EB] shrink-0"
+                                className="w-10 h-10 rounded-full object-cover border border-[#E4E6EB] shrink-0"
                               />
                               <div className="min-w-0">
-                                <p className="text-xs font-semibold text-[#050505] flex items-center gap-1 min-w-0">
+                                <p className="text-[13px] font-semibold text-[#050505] flex items-center gap-1 min-w-0">
                                   <span className="truncate">{requester.fullName}</span>
                                   {requester.isVerified && <VerifiedBadge size="xs" />}
                                 </p>
@@ -1933,7 +1930,7 @@ function CampusWorkspace() {
                                 </p>
                               </div>
                             </button>
-                            <div className="grid grid-cols-2 gap-1.5">
+                            <div className="grid grid-cols-2 gap-1.5 pl-12">
                               <button
                                 type="button"
                                 onClick={async () => {
@@ -1947,9 +1944,8 @@ function CampusWorkspace() {
                                     showToast(getReadableErrorMessage(err, 'Could not accept friend request.'));
                                   }
                                 }}
-                                className="h-8 rounded-lg bg-[#1877F2] text-white text-[11px] font-semibold hover:bg-[#166FE5] inline-flex items-center justify-center gap-1 transition-colors"
+                                className="h-8 rounded-lg bg-[#1877F2] text-white text-xs font-semibold hover:bg-[#166FE5] inline-flex items-center justify-center gap-1 transition-colors"
                               >
-                                <Check className="w-3 h-3" />
                                 Confirm
                               </button>
                               <button
@@ -1962,7 +1958,7 @@ function CampusWorkspace() {
                                     showToast(getReadableErrorMessage(err, 'Could not remove friend request.'));
                                   }
                                 }}
-                                className="h-7 rounded-lg bg-[#E4E6EB] text-[#050505] text-[11px] font-semibold hover:bg-[#D8DADF] transition-colors"
+                                className="h-8 rounded-lg bg-[#E4E6EB] text-[#050505] text-xs font-semibold hover:bg-[#D8DADF] transition-colors"
                               >
                                 Delete
                               </button>
@@ -1974,54 +1970,50 @@ function CampusWorkspace() {
                   </div>
                 )}
 
-                <div className="fb-card p-3.5 space-y-2">
-                  <div className="flex items-center justify-between px-1 pb-1">
+                <div className={`space-y-1 ${announcements.length > 0 || incomingRequests.length > 0 ? 'border-t border-[#CED0D4] pt-3' : ''}`}>
+                  <div className="flex items-center justify-between px-2 pb-1">
                     <h2 className="font-display text-[15px] font-semibold text-[#65676B]">Contacts</h2>
                     <button
                       type="button"
                       onClick={() => setActiveTab('friends')}
-                      className="text-xs font-semibold text-[#1877F2] hover:underline"
+                      className="text-xs font-medium text-[#1877F2] hover:bg-[#E7F3FF] px-2 py-1 rounded-md transition-colors"
                     >
                       See all
                     </button>
                   </div>
-                  <div className="space-y-1">
+                  <div className="space-y-0.5">
                     {studentsList
                       .filter((s) => s.uid !== student.uid)
-                      .slice(0, 10)
+                      .slice(0, 12)
                       .map((s) => {
                         const isFriend = acceptedFriendUids.has(s.uid);
                         return (
                           <div
                             key={s.uid}
-                            className="w-full flex items-center gap-1.5 hover:bg-[#F0F2F5] p-1.5 rounded-xl transition-colors"
+                            className="w-full flex items-center gap-1.5 hover:bg-[#E4E6EB]/75 px-2 py-1.5 rounded-lg transition-colors"
                           >
                             <button
                               type="button"
                               onClick={() => openProfilePage(s)}
-                              className="flex items-center gap-2.5 text-left min-w-0 flex-1"
+                              className="flex items-center gap-3 text-left min-w-0 flex-1"
                             >
                               <div className="relative shrink-0">
                                 <AssetImage
                                   src={s.avatarUrl}
                                   alt={s.fullName}
-                                  className="w-8 h-8 rounded-full object-cover border border-[#E4E6EB]"
+                                  className="w-9 h-9 rounded-full object-cover border border-[#E4E6EB]"
                                 />
                                 {onlineUids.has(s.uid) && (
                                   <span
                                     title="Online now"
-                                    className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#31A24C] border-2 border-white"
+                                    className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#31A24C] border-2 border-[#F0F2F5]"
                                   />
                                 )}
                               </div>
                               <div className="min-w-0 flex-1">
-                                <p className="text-xs font-semibold text-[#050505] flex items-center gap-1 min-w-0">
+                                <p className="text-[14px] font-medium text-[#050505] flex items-center gap-1 min-w-0">
                                   <span className="truncate">{s.fullName}</span>
                                   {s.isVerified && <VerifiedBadge size="xs" />}
-                                </p>
-                                <p className="text-[11px] text-[#65676B] truncate">
-                                  {s.gradeClass} ·{' '}
-                                  <span className="font-mono-tabular">{s.schoolId}</span>
                                 </p>
                               </div>
                             </button>
@@ -2031,7 +2023,7 @@ function CampusWorkspace() {
                                 onClick={() => openChatWithStudent(s)}
                                 aria-label={`Message ${s.fullName}`}
                                 title={`Message ${s.fullName}`}
-                                className="w-8 h-8 rounded-full bg-[#E7F3FF] hover:bg-[#DBEAFE] flex items-center justify-center shrink-0 transition-colors"
+                                className="w-8 h-8 rounded-full hover:bg-white/90 flex items-center justify-center shrink-0 transition-colors"
                               >
                                 <FbMessengerIcon color className="w-4 h-4" />
                               </button>
