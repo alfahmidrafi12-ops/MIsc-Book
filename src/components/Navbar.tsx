@@ -1,20 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  Bell,
-  Bookmark,
-  CalendarDays,
   Check,
   CheckCheck,
-  Clapperboard,
-  Home,
-  LayoutGrid,
-  MessageCircle,
-  Plus,
-  Search,
-  User,
-  Users,
-  UsersRound,
   X,
 } from 'lucide-react';
 import {
@@ -33,6 +21,20 @@ import { AssetImage } from './AssetImage';
 import { PWAInstallButton } from './PWAInstallButton';
 import { VerifiedBadge } from './VerifiedBadge';
 import { AppleEmojiText } from './AppleEmoji';
+import {
+  FbBellIcon,
+  FbEventsColorIcon,
+  FbFriendsIcon,
+  FbGroupsIcon,
+  FbHomeIcon,
+  FbMenuGridIcon,
+  FbMessengerIcon,
+  FbPlusIcon,
+  FbReelsIcon,
+  FbSavedIcon,
+  FbSearchIcon,
+  FbUserIcon,
+} from './FacebookIcons';
 
 interface NavbarProps {
   activeTab: ActiveTab;
@@ -89,14 +91,24 @@ export const Navbar: React.FC<NavbarProps> = ({
   const desktopSearchRef = useRef<HTMLDivElement>(null);
   const logoTapRef = useRef<{ count: number; lastAt: number }>({ count: 0, lastAt: 0 });
 
-  const unreadCount = notifications.filter((n) => !n.read).length;
-  const verifiedUids = new Set(
-    students.filter((s) => Boolean(s.isVerified)).map((s) => s.uid)
+  const unreadCount = useMemo(
+    () => notifications.filter((n) => !n.read).length,
+    [notifications]
   );
-  if (student.isVerified) verifiedUids.add(student.uid);
-  const matchedStudents = searchQuery.trim()
-    ? students.filter((s) => matchesStudentSearch(s, searchQuery)).slice(0, 6)
-    : [];
+  const verifiedUids = useMemo(() => {
+    const set = new Set(
+      students.filter((s) => Boolean(s.isVerified)).map((s) => s.uid)
+    );
+    if (student.isVerified) set.add(student.uid);
+    return set;
+  }, [students, student.isVerified, student.uid]);
+  const matchedStudents = useMemo(
+    () =>
+      searchQuery.trim()
+        ? students.filter((s) => matchesStudentSearch(s, searchQuery)).slice(0, 6)
+        : [],
+    [students, searchQuery]
+  );
 
   const handleBrandClick = () => {
     onSelectTab('feed');
@@ -130,19 +142,35 @@ export const Navbar: React.FC<NavbarProps> = ({
   const navItems: {
     id: Exclude<ActiveTab, 'profile' | 'messages' | 'events'>;
     label: string;
-    icon: React.ReactNode;
+    renderIcon: (active: boolean) => React.ReactNode;
     badge?: number;
   }[] = [
-    { id: 'feed', label: 'Home', icon: <Home className="w-6 h-6" /> },
-    { id: 'reels', label: 'Reels', icon: <Clapperboard className="w-6 h-6" /> },
+    {
+      id: 'feed',
+      label: 'Home',
+      renderIcon: (active) => <FbHomeIcon active={active} className="w-[26px] h-[26px]" />,
+    },
+    {
+      id: 'reels',
+      label: 'Reels',
+      renderIcon: (active) => <FbReelsIcon active={active} className="w-[25px] h-[25px]" />,
+    },
     {
       id: 'friends',
       label: 'Friends',
-      icon: <Users className="w-6 h-6" />,
+      renderIcon: (active) => <FbFriendsIcon active={active} className="w-[26px] h-[26px]" />,
       badge: pendingRequestsCount > 0 ? pendingRequestsCount : undefined,
     },
-    { id: 'groups', label: 'Groups', icon: <UsersRound className="w-6 h-6" /> },
-    { id: 'saved', label: 'Saved', icon: <Bookmark className="w-6 h-6" /> },
+    {
+      id: 'groups',
+      label: 'Groups',
+      renderIcon: (active) => <FbGroupsIcon active={active} className="w-[25px] h-[25px]" />,
+    },
+    {
+      id: 'saved',
+      label: 'Saved',
+      renderIcon: (active) => <FbSavedIcon active={active} className="w-[24px] h-[24px]" />,
+    },
   ];
 
   return (
@@ -157,19 +185,21 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={handleBrandClick}
               className="flex items-center gap-2 min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1877F2] rounded-full group"
             >
-              <img
-                src={CAMPUS_LOGO_PATH}
-                alt="MISC Students Book"
-                referrerPolicy="no-referrer"
-                className="w-9 h-9 sm:w-10 sm:h-10 rounded-full object-cover shadow-xs shrink-0 group-hover:scale-105 transition-transform duration-200"
-              />
+              <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-full overflow-hidden bg-[#003DFF] shadow-xs shrink-0 group-hover:scale-105 transition-transform duration-200 flex items-center justify-center">
+                <img
+                  src={CAMPUS_LOGO_PATH}
+                  alt="MISC Students Book"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover scale-[1.16]"
+                />
+              </span>
               <span className="font-display text-[17px] sm:text-xl font-extrabold tracking-tight text-[#1877F2] xl:hidden whitespace-nowrap truncate">
-                MISC Book
+                MBook
               </span>
             </motion.button>
 
             <div className="hidden xl:flex items-center relative w-64 ml-0.5" ref={desktopSearchRef}>
-              <Search className="w-4 h-4 text-[#65676B] absolute left-3.5 pointer-events-none" />
+              <FbSearchIcon className="w-4 h-4 text-[#65676B] absolute left-3.5 pointer-events-none" />
               <input
                 type="search"
                 value={searchQuery}
@@ -251,7 +281,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     transition={{ type: 'spring', stiffness: 450, damping: 24 }}
                     className="relative inline-flex items-center justify-center"
                   >
-                    {item.icon}
+                    {item.renderIcon(isActive)}
                     {item.badge !== undefined && (
                       <motion.span
                         initial={{ scale: 0 }}
@@ -287,7 +317,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   : 'bg-[#E4E6EB] hover:bg-[#D8DADF] text-[#050505]'
               }`}
             >
-              <Search className="w-[18px] h-[18px]" />
+              <FbSearchIcon className="w-[18px] h-[18px]" />
             </motion.button>
 
             {/* Facebook 9-Dot Menu Shortcuts (Groups, Events, Saved, Messenger, Profile) */}
@@ -307,7 +337,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     : 'bg-[#E4E6EB] hover:bg-[#D8DADF] text-[#050505]'
                 }`}
               >
-                <LayoutGrid className="w-[18px] h-[18px]" />
+                <FbMenuGridIcon className="w-[19px] h-[19px]" />
               </motion.button>
 
               <AnimatePresence>
@@ -335,7 +365,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       }`}
                     >
                       <span className="w-9 h-9 rounded-full bg-[#E7F3FF] text-[#1877F2] flex items-center justify-center shrink-0">
-                        <UsersRound className="w-4 h-4" />
+                        <FbGroupsIcon active className="w-5 h-5" />
                       </span>
                       <div className="min-w-0">
                         <p className="text-sm font-semibold">Groups</p>
@@ -355,8 +385,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                           : 'hover:bg-[#F0F2F5] text-[#050505]'
                       }`}
                     >
-                      <span className="w-9 h-9 rounded-full bg-rose-50 text-[#E41E3F] flex items-center justify-center shrink-0">
-                        <CalendarDays className="w-4 h-4" />
+                      <span className="w-9 h-9 rounded-full bg-rose-50 flex items-center justify-center shrink-0">
+                        <FbEventsColorIcon className="w-5 h-5" />
                       </span>
                       <div className="min-w-0">
                         <p className="text-sm font-semibold">Events</p>
@@ -377,7 +407,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       }`}
                     >
                       <span className="w-9 h-9 rounded-full bg-violet-50 text-[#7C3AED] flex items-center justify-center shrink-0">
-                        <Bookmark className="w-4 h-4" />
+                        <FbSavedIcon active className="w-5 h-5" />
                       </span>
                       <div className="min-w-0">
                         <p className="text-sm font-semibold">Saved</p>
@@ -397,8 +427,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                           : 'hover:bg-[#F0F2F5] text-[#050505]'
                       }`}
                     >
-                      <span className="w-9 h-9 rounded-full bg-emerald-50 text-[#31A24C] flex items-center justify-center shrink-0">
-                        <MessageCircle className="w-4 h-4" />
+                      <span className="w-9 h-9 rounded-full bg-[#F0F2F5] flex items-center justify-center shrink-0">
+                        <FbMessengerIcon color className="w-5 h-5" />
                       </span>
                       <div className="min-w-0">
                         <p className="text-sm font-semibold">Messenger</p>
@@ -437,7 +467,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               title="Create"
               className="hidden md:inline-flex w-10 h-10 rounded-full bg-[#E4E6EB] hover:bg-[#D8DADF] text-[#050505] items-center justify-center transition-colors shrink-0"
             >
-              <Plus className="w-5 h-5" />
+              <FbPlusIcon className="w-5 h-5" />
             </motion.button>
 
             <PWAInstallButton variant="compact" className="hidden sm:inline-flex" />
@@ -465,7 +495,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                     : 'bg-[#E4E6EB] hover:bg-[#D8DADF] text-[#050505]'
               }`}
             >
-              <MessageCircle className="w-[19px] h-[19px]" />
+              <FbMessengerIcon
+                className="w-[21px] h-[21px]"
+                cutoutColor={activeTab === 'messages' || unreadMessagesCount > 0 ? '#E7F3FF' : '#E4E6EB'}
+              />
               {unreadMessagesCount > 0 && (
                 <motion.span
                   key={unreadMessagesCount}
@@ -493,7 +526,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     : 'bg-[#E4E6EB] hover:bg-[#D8DADF] text-[#050505]'
                 }`}
               >
-                <Bell className="w-[19px] h-[19px]" />
+                <FbBellIcon active={notifOpen} className="w-5 h-5" />
                 {unreadCount > 0 && (
                   <motion.span
                     initial={{ scale: 0 }}
@@ -531,9 +564,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                       )}
                     </div>
 
-                    <div className="max-h-[65dvh] sm:max-h-96 overflow-y-auto overscroll-contain divide-y divide-slate-100 pb-[env(safe-area-inset-bottom,0px)]">
+                    <div className="max-h-[65dvh] sm:max-h-96 overflow-y-auto overscroll-contain divide-y divide-[#F0F2F5] pb-[env(safe-area-inset-bottom,0px)]">
                       {notifications.length === 0 ? (
-                        <div className="p-8 text-center text-xs text-slate-500">
+                        <div className="p-8 text-center text-xs text-[#65676B]">
                           You&apos;re all caught up. Likes, comments, shares, and friend requests
                           appear here.
                         </div>
@@ -588,11 +621,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                                       ? 'commented on your post'
                                       : n.type === 'share'
                                         ? 'shared your post'
-                                        : n.type === 'friend_request'
-                                          ? 'sent you a friend request'
-                                          : n.type === 'message'
-                                            ? 'sent you a message'
-                                            : 'accepted your friend request'}
+                                        : n.type === 'follow'
+                                          ? 'started following you'
+                                          : n.type === 'friend_request'
+                                            ? 'sent you a friend request'
+                                            : n.type === 'message'
+                                              ? 'sent you a message'
+                                              : 'accepted your friend request'}
                                 </p>
                                 {n.previewText && (
                                   <p className="text-[11px] text-[#65676B] truncate mt-0.5">
@@ -703,7 +738,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         No students matched &ldquo;{searchQuery.trim()}&rdquo;
                       </p>
                     ) : (
-                      <div className="max-h-56 overflow-y-auto overscroll-contain divide-y divide-slate-100">
+                      <div className="max-h-56 overflow-y-auto overscroll-contain divide-y divide-[#F0F2F5]">
                         {matchedStudents.map((s) => (
                           <button
                             key={s.uid}
@@ -768,7 +803,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               animate={activeTab === 'feed' ? { y: -1, scale: 1.08 } : { y: 0, scale: 1 }}
               transition={{ type: 'spring', stiffness: 450, damping: 24 }}
             >
-              <Home className="w-5 h-5" />
+              <FbHomeIcon active={activeTab === 'feed'} className="w-[22px] h-[22px]" />
             </motion.span>
             <span className="text-[10px] font-semibold">Feed</span>
           </button>
@@ -791,7 +826,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               animate={activeTab === 'reels' ? { y: -1, scale: 1.08 } : { y: 0, scale: 1 }}
               transition={{ type: 'spring', stiffness: 450, damping: 24 }}
             >
-              <Clapperboard className="w-5 h-5" />
+              <FbReelsIcon active={activeTab === 'reels'} className="w-[22px] h-[22px]" />
             </motion.span>
             <span className="text-[10px] font-semibold">Reels</span>
           </button>
@@ -805,7 +840,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             className="min-h-[44px] flex items-center justify-center"
           >
             <span className="w-10 h-10 rounded-full bg-gradient-to-tr from-[#1877F2] to-[#3B82F6] text-white flex items-center justify-center shadow-[0_4px_12px_rgba(24,119,242,0.35)]">
-              <Plus className="w-5 h-5" />
+              <FbPlusIcon className="w-5 h-5" />
             </span>
           </motion.button>
 
@@ -828,7 +863,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               transition={{ type: 'spring', stiffness: 450, damping: 24 }}
               className="relative inline-flex"
             >
-              <Users className="w-5 h-5" />
+              <FbFriendsIcon active={activeTab === 'friends'} className="w-[22px] h-[22px]" />
               {pendingRequestsCount > 0 && (
                 <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#E41E3F] text-white text-[9px] font-bold font-mono-tabular flex items-center justify-center border border-white">
                   {pendingRequestsCount > 9 ? '9+' : pendingRequestsCount}
@@ -856,7 +891,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               animate={activeTab === 'profile' ? { y: -1, scale: 1.08 } : { y: 0, scale: 1 }}
               transition={{ type: 'spring', stiffness: 450, damping: 24 }}
             >
-              <User className="w-5 h-5" />
+              <FbUserIcon active={activeTab === 'profile'} className="w-[22px] h-[22px]" />
             </motion.span>
             <span className="text-[10px] font-semibold">Profile</span>
           </button>

@@ -1,21 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
-  Bookmark,
   Camera,
   Check,
   ChevronDown,
   ChevronUp,
-  Clapperboard,
   Copy,
   Eye,
-  Forward,
-  MessageCircle,
   MoreHorizontal,
   Music2,
   Play,
-  Plus,
-  ThumbsUp,
   Trash2,
   UserCheck,
   UserPlus,
@@ -28,6 +22,17 @@ import { AssetImage } from './AssetImage';
 import { MediaRenderer } from './MediaRenderer';
 import { VerifiedBadge } from './VerifiedBadge';
 import { AppleEmoji, AppleEmojiText } from './AppleEmoji';
+import {
+  FbCommentIcon,
+  FbFollowIcon,
+  FbFollowingIcon,
+  FbPlusIcon,
+  FbReelsColorIcon,
+  FbReelsIcon,
+  FbSavedIcon,
+  FbShareIcon,
+  FbThumbUpIcon,
+} from './FacebookIcons';
 
 interface ReelsStageProps {
   reels: CampusPost[];
@@ -37,6 +42,8 @@ interface ReelsStageProps {
   userReactions: Record<string, ReactionType>;
   savedPostIds: Set<string>;
   friendships?: Friendship[];
+  followingUids?: Set<string>;
+  onToggleFollow?: (targetUid: string) => Promise<void>;
   onReact: (post: CampusPost, nextReaction: ReactionType | null) => Promise<void>;
   onToggleSave: (postId: string) => Promise<void>;
   onOpenComments: (post: CampusPost) => void;
@@ -65,6 +72,8 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
   userReactions,
   savedPostIds,
   friendships = [],
+  followingUids,
+  onToggleFollow,
   onReact,
   onToggleSave,
   onOpenComments,
@@ -206,6 +215,45 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
     const relState = getRelationship(authorUid);
     if (relState.kind === 'self') return null;
 
+    if (onToggleFollow) {
+      const isFollowing = Boolean(followingUids?.has(authorUid));
+      return (
+        <span className="inline-flex items-center gap-1.5 shrink-0">
+          {relState.kind === 'friends' && (
+            <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-white/80">
+              <span>·</span>
+              <UserCheck className="w-3 h-3 text-[#4599FF]" />
+              <span>Friends</span>
+            </span>
+          )}
+          <button
+            type="button"
+            disabled={busyFriendUid === authorUid}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (busyFriendUid) return;
+              setBusyFriendUid(authorUid);
+              void onToggleFollow(authorUid).finally(() => setBusyFriendUid(null));
+            }}
+            className={`ml-1 px-2.5 py-0.5 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 transition-colors shrink-0 ${
+              isFollowing
+                ? 'bg-white/15 border border-white/35 text-white/90 hover:bg-white/25'
+                : 'border border-white/75 hover:bg-white/15 text-white'
+            }`}
+          >
+            {isFollowing ? (
+              <FbFollowingIcon className="w-3 h-3" />
+            ) : (
+              <FbFollowIcon className="w-3 h-3" />
+            )}
+            <span>
+              {busyFriendUid === authorUid ? '...' : isFollowing ? 'Following' : 'Follow'}
+            </span>
+          </button>
+        </span>
+      );
+    }
+
     if (relState.kind === 'friends') {
       return (
         <span className="inline-flex items-center gap-1 text-[11px] font-medium text-white/80 shrink-0">
@@ -269,7 +317,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
         className="fb-card p-8 sm:p-12 text-center max-w-2xl mx-auto mt-4"
       >
         <div className="w-14 h-14 rounded-2xl bg-[#E7F3FF] text-[#1877F2] flex items-center justify-center mx-auto mb-4">
-          <Clapperboard className="w-7 h-7" />
+          <FbReelsColorIcon className="w-8 h-8" />
         </div>
         <h2 className="font-display text-2xl font-bold text-[#050505] mb-2">No Reels Yet</h2>
         <p className="text-sm text-[#65676B] max-w-md mx-auto mb-6">
@@ -453,7 +501,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
                         {rMeta ? (
                           <AppleEmoji emoji={rMeta.emoji} sizeClassName="w-8 h-8 drop-shadow-[0_2px_8px_rgba(0,0,0,0.65)]" eager />
                         ) : (
-                          <ThumbsUp className="w-7 h-7 drop-shadow-[0_2px_8px_rgba(0,0,0,0.75)]" />
+                          <FbThumbUpIcon active className="w-7 h-7 drop-shadow-[0_2px_8px_rgba(0,0,0,0.75)]" />
                         )}
                       </span>
                       <span className="text-[12px] font-mono-tabular font-semibold drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
@@ -473,7 +521,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
                     className="flex flex-col items-center gap-1 text-white min-w-[44px]"
                   >
                     <span className="w-11 h-11 rounded-full flex items-center justify-center">
-                      <MessageCircle className="w-7 h-7 fill-white/10 drop-shadow-[0_2px_8px_rgba(0,0,0,0.75)]" />
+                      <FbCommentIcon active className="w-7 h-7 drop-shadow-[0_2px_8px_rgba(0,0,0,0.75)]" />
                     </span>
                     <span className="text-[12px] font-mono-tabular font-semibold drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
                       {formatCompactCount(reel.commentsCount)}
@@ -491,7 +539,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
                     className="flex flex-col items-center gap-1 text-white min-w-[44px]"
                   >
                     <span className="w-11 h-11 rounded-full flex items-center justify-center">
-                      <Forward className="w-7 h-7 drop-shadow-[0_2px_8px_rgba(0,0,0,0.75)]" />
+                      <FbShareIcon active className="w-7 h-7 drop-shadow-[0_2px_8px_rgba(0,0,0,0.75)]" />
                     </span>
                     <span className="text-[12px] font-mono-tabular font-semibold drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
                       {formatCompactCount(reel.sharesCount)}
@@ -655,7 +703,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
                   }}
                   className="w-full min-h-[48px] px-3.5 rounded-xl hover:bg-white/10 flex items-center gap-3 text-sm font-semibold"
                 >
-                  <Bookmark className={`w-5 h-5 ${isSaved ? 'fill-[#4599FF] text-[#4599FF]' : ''}`} />
+                  <FbSavedIcon active={isSaved} className={`w-5 h-5 ${isSaved ? 'text-[#4599FF]' : ''}`} />
                   <span>{isSaved ? 'Remove from Saved Reels' : 'Save Reel'}</span>
                 </button>
 
@@ -743,9 +791,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
           {/* Top-Left Reels Header + Metadata */}
           <div className="absolute top-4 left-5 z-20 flex items-center gap-3">
             <div className="flex items-center gap-2">
-              <span className="w-8 h-8 rounded-full bg-gradient-to-tr from-[#1877F2] to-[#00B2FF] flex items-center justify-center shadow-md">
-                <Clapperboard className="w-4 h-4 text-white" />
-              </span>
+              <FbReelsColorIcon className="w-8 h-8 shadow-md" />
               <h1 className="font-display text-lg font-extrabold tracking-tight text-white">
                 Reels
               </h1>
@@ -764,7 +810,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
               onClick={onOpenCreateReel}
               className="inline-flex items-center gap-1.5 px-4 h-9 rounded-full bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-semibold shadow-md transition-colors"
             >
-              <Plus className="w-4 h-4" />
+              <FbPlusIcon className="w-4 h-4" />
               <span>Create Reel</span>
             </motion.button>
             <button
@@ -929,7 +975,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
                   {reactionMeta ? (
                     <AppleEmoji emoji={reactionMeta.emoji} sizeClassName="w-6 h-6" eager />
                   ) : (
-                    <ThumbsUp className="w-5 h-5" />
+                    <FbThumbUpIcon active className="w-5 h-5" />
                   )}
                 </motion.button>
                 <span className="text-xs font-mono-tabular font-semibold text-white/90 mt-1">
@@ -946,7 +992,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
                   aria-label="Comment on reel"
                   className="w-12 h-12 rounded-full bg-[#3A3B3C] hover:bg-[#4E4F50] text-white flex items-center justify-center transition-colors"
                 >
-                  <MessageCircle className="w-5 h-5" />
+                  <FbCommentIcon active className="w-5 h-5" />
                 </motion.button>
                 <span className="text-xs font-mono-tabular font-semibold text-white/90 mt-1">
                   {formatCompactCount(currentReel.commentsCount)}
@@ -962,7 +1008,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
                   aria-label="Share reel"
                   className="w-12 h-12 rounded-full bg-[#3A3B3C] hover:bg-[#4E4F50] text-white flex items-center justify-center transition-colors"
                 >
-                  <Forward className="w-5 h-5" />
+                  <FbShareIcon active className="w-5 h-5" />
                 </motion.button>
                 <span className="text-xs font-mono-tabular font-semibold text-white/90 mt-1">
                   {formatCompactCount(currentReel.sharesCount)}
@@ -983,7 +1029,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
                       : 'bg-[#3A3B3C] hover:bg-[#4E4F50] text-white'
                   }`}
                 >
-                  <Bookmark className={`w-5 h-5 ${isSaved ? 'fill-white' : ''}`} />
+                  <FbSavedIcon active={isSaved} className="w-5 h-5" />
                 </motion.button>
                 <span className="text-[11px] font-medium text-white/75 mt-1">
                   {isSaved ? 'Saved' : 'Save'}
@@ -1147,7 +1193,7 @@ export const ReelsStage: React.FC<ReelsStageProps> = ({
                         {selected ? (
                           <Play className="w-4 h-4 text-[#4599FF] fill-[#4599FF]" />
                         ) : (
-                          <Clapperboard className="w-4 h-4 text-white/90" />
+                          <FbReelsIcon className="w-4 h-4 text-white/90" />
                         )}
                       </div>
                     </div>

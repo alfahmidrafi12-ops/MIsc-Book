@@ -1,27 +1,35 @@
 import React, { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import {
-  Check,
-  MessageCircle,
-  Search,
-  UserCheck,
-  UserMinus,
-  UserPlus,
-  Users,
-  X,
-} from 'lucide-react';
-import { Friendship, StudentProfile } from '../types/campus';
+import { Check, UserMinus, X } from 'lucide-react';
+import { FollowRecord, Friendship, StudentProfile } from '../types/campus';
 import { getFriendshipPairId, matchesStudentSearch } from '../lib/campusService';
 import { AssetImage } from './AssetImage';
 import { VerifiedBadge } from './VerifiedBadge';
 import { AppleEmojiText } from './AppleEmoji';
+import {
+  FbAddFriendIcon,
+  FbFollowIcon,
+  FbFollowingIcon,
+  FbFriendsCheckIcon,
+  FbFriendsIcon,
+  FbMessengerIcon,
+  FbSearchIcon,
+} from './FacebookIcons';
 
-type FriendsFilterTab = 'all' | 'requests' | 'suggestions' | 'friends' | 'sent';
+type FriendsFilterTab =
+  | 'all'
+  | 'requests'
+  | 'suggestions'
+  | 'friends'
+  | 'following'
+  | 'followers'
+  | 'sent';
 
 interface StudentDirectoryViewProps {
   currentUid: string;
   students: StudentProfile[];
   friendships: Friendship[];
+  follows?: FollowRecord[];
   onlineUids?: Set<string>;
   loading: boolean;
   onSelectStudent: (student: StudentProfile) => void;
@@ -29,12 +37,14 @@ interface StudentDirectoryViewProps {
   onSendRequest: (targetUid: string) => Promise<void>;
   onAcceptRequest: (friendship: Friendship) => Promise<void>;
   onRemoveFriendship: (pairId: string) => Promise<void>;
+  onToggleFollow?: (target: StudentProfile) => Promise<void>;
 }
 
 export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
   currentUid,
   students,
   friendships,
+  follows = [],
   onlineUids,
   loading,
   onSelectStudent,
@@ -42,10 +52,12 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
   onSendRequest,
   onAcceptRequest,
   onRemoveFriendship,
+  onToggleFollow,
 }) => {
   const [query, setQuery] = useState('');
   const [subTab, setSubTab] = useState<FriendsFilterTab>('all');
   const [busyPairId, setBusyPairId] = useState<string | null>(null);
+  const [busyFollowUid, setBusyFollowUid] = useState<string | null>(null);
 
   const friendshipByUid = useMemo(() => {
     const map: Record<string, Friendship> = {};
@@ -63,6 +75,24 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
     });
     return map;
   }, [students]);
+
+  const followerCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const f of follows) {
+      counts[f.targetUid] = (counts[f.targetUid] || 0) + 1;
+    }
+    return counts;
+  }, [follows]);
+
+  const myFollowingUids = useMemo(
+    () => new Set(follows.filter((f) => f.followerUid === currentUid).map((f) => f.targetUid)),
+    [follows, currentUid]
+  );
+
+  const myFollowerUids = useMemo(
+    () => new Set(follows.filter((f) => f.targetUid === currentUid).map((f) => f.followerUid)),
+    [follows, currentUid]
+  );
 
   const myAcceptedFriendUids = useMemo(() => {
     const set = new Set<string>();
@@ -96,15 +126,23 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
     [students, myAcceptedFriendUids]
   );
 
+  const followingStudents = useMemo(
+    () => students.filter((s) => myFollowingUids.has(s.uid)),
+    [students, myFollowingUids]
+  );
+
+  const followerStudents = useMemo(
+    () => students.filter((s) => myFollowerUids.has(s.uid)),
+    [students, myFollowerUids]
+  );
+
   const suggestions = useMemo(
     () =>
       students.filter((s) => s.uid !== currentUid && !friendshipByUid[s.uid]),
     [students, currentUid, friendshipByUid]
   );
 
-  // Real same-grade/section classmates badge + actual mutual friends from friendships loaded
   const getMutualFriendsFor = (target: StudentProfile): StudentProfile[] => {
-    // Friendships array only holds currentUid's friendships, so check shared classmate signals when 0 mutual records are visible
     return acceptedFriends.filter(
       (f) => f.uid !== target.uid && f.gradeClass === target.gradeClass
     );
@@ -114,15 +152,29 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
     const baseList =
       subTab === 'suggestions'
         ? suggestions
-        : subTab === 'sent'
-          ? sentRequests
-              .map((r) => studentsByUid[r.recipientUid])
-              .filter((s): s is StudentProfile => Boolean(s))
-          : students.filter((s) => s.uid !== currentUid);
+        : subTab === 'following'
+          ? followingStudents
+          : subTab === 'followers'
+            ? followerStudents
+            : subTab === 'sent'
+              ? sentRequests
+                  .map((r) => studentsByUid[r.recipientUid])
+                  .filter((s): s is StudentProfile => Boolean(s))
+              : students.filter((s) => s.uid !== currentUid);
 
     if (!query.trim()) return baseList;
     return baseList.filter((s) => matchesStudentSearch(s, query));
-  }, [students, suggestions, sentRequests, studentsByUid, currentUid, subTab, query]);
+  }, [
+    students,
+    suggestions,
+    followingStudents,
+    followerStudents,
+    sentRequests,
+    studentsByUid,
+    currentUid,
+    subTab,
+    query,
+  ]);
 
   const runAction = async (pairId: string, fn: () => Promise<void>) => {
     setBusyPairId(pairId);
@@ -133,11 +185,23 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
     }
   };
 
+  const runFollowAction = async (target: StudentProfile) => {
+    if (!onToggleFollow || busyFollowUid) return;
+    setBusyFollowUid(target.uid);
+    try {
+      await onToggleFollow(target);
+    } finally {
+      setBusyFollowUid(null);
+    }
+  };
+
   const tabItems: { id: FriendsFilterTab; label: string; count?: number }[] = [
     { id: 'all', label: 'All' },
     { id: 'requests', label: 'Requests', count: incomingRequests.length },
     { id: 'suggestions', label: 'Suggestions', count: suggestions.length },
     { id: 'friends', label: 'Friends', count: acceptedFriends.length },
+    { id: 'following', label: 'Following', count: followingStudents.length },
+    { id: 'followers', label: 'Followers', count: followerStudents.length },
     { id: 'sent', label: 'Sent', count: sentRequests.length },
   ];
 
@@ -146,11 +210,15 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
   const showFriendsSection =
     subTab === 'friends' || (subTab === 'all' && acceptedFriends.length > 0 && !query.trim());
   const showDirectoryCards =
-    subTab === 'all' || subTab === 'suggestions' || subTab === 'sent';
+    subTab === 'all' ||
+    subTab === 'suggestions' ||
+    subTab === 'following' ||
+    subTab === 'followers' ||
+    subTab === 'sent';
 
   return (
     <div className="space-y-3 sm:space-y-5">
-      {/* Facebook Friends Header & Tabs */}
+      {/* Facebook Friends & Follow Header & Tabs */}
       <div className="fb-feed-card p-3.5 sm:p-6 space-y-3.5 sm:space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
           <div>
@@ -161,18 +229,18 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
               </span>{' '}
               {acceptedFriends.length === 1 ? 'friend' : 'friends'} ·{' '}
               <span className="font-mono-tabular font-semibold text-[#050505]">
-                {incomingRequests.length}
+                {followerStudents.length}
               </span>{' '}
-              pending {incomingRequests.length === 1 ? 'request' : 'requests'} ·{' '}
+              {followerStudents.length === 1 ? 'follower' : 'followers'} ·{' '}
               <span className="font-mono-tabular font-semibold text-[#050505]">
-                {sentRequests.length}
+                {followingStudents.length}
               </span>{' '}
-              sent
+              following
             </p>
           </div>
 
           <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 text-[#65676B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <FbSearchIcon className="w-4 h-4 text-[#65676B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
               value={query}
@@ -317,7 +385,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
 
       {subTab === 'requests' && incomingRequests.length === 0 && (
         <div className="fb-card p-10 text-center space-y-2">
-          <Users className="w-7 h-7 text-[#65676B] mx-auto" />
+          <FbFriendsIcon active className="w-7 h-7 text-[#65676B] mx-auto" />
           <p className="text-sm font-semibold text-[#050505]">No pending friend requests</p>
           <p className="text-xs text-[#65676B]">
             When classmates send you friend requests, they appear here.
@@ -333,7 +401,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
           </h2>
           {acceptedFriends.length === 0 ? (
             <div className="fb-card p-10 text-center space-y-2">
-              <Users className="w-7 h-7 text-[#65676B] mx-auto" />
+              <FbFriendsIcon active className="w-7 h-7 text-[#65676B] mx-auto" />
               <p className="text-sm font-semibold text-[#050505]">No friends added yet</p>
               <p className="text-xs text-[#65676B]">
                 Browse classmates and tap Add Friend to connect.
@@ -392,7 +460,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                         onClick={() => onMessageStudent(friend)}
                         className="flex-1 sm:flex-initial h-11 sm:h-9 px-3.5 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
                       >
-                        <MessageCircle className="w-3.5 h-3.5" />
+                        <FbMessengerIcon className="w-3.5 h-3.5" cutoutColor="#1877F2" />
                         <span>Message</span>
                       </button>
                       <button
@@ -403,7 +471,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                         aria-label="Unfriend"
                         className="h-11 w-11 sm:h-9 sm:w-9 rounded-lg bg-[#E4E6EB] text-[#050505] hover:bg-rose-50 hover:text-rose-600 inline-flex items-center justify-center transition-colors shrink-0"
                       >
-                        <UserCheck className="w-4 h-4" />
+                        <FbFriendsCheckIcon className="w-4 h-4" />
                       </button>
                     </div>
                   </motion.div>
@@ -414,7 +482,7 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
         </section>
       )}
 
-      {/* Classmates / Suggestions / Sent Requests Cards */}
+      {/* Classmates / Suggestions / Following / Followers / Sent Requests Cards */}
       {showDirectoryCards && (
         <section className="space-y-2.5 sm:space-y-3 px-2.5 sm:px-0">
           <h2 className="font-display text-base font-bold text-[#050505] px-1">
@@ -422,9 +490,13 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
               ? 'Search Results'
               : subTab === 'suggestions'
                 ? 'People You May Know'
-                : subTab === 'sent'
-                  ? `Sent Friend Requests (${sentRequests.length})`
-                  : 'People You May Know'}
+                : subTab === 'following'
+                  ? `People You Follow (${followingStudents.length})`
+                  : subTab === 'followers'
+                    ? `Your Followers (${followerStudents.length})`
+                    : subTab === 'sent'
+                      ? `Sent Friend Requests (${sentRequests.length})`
+                      : 'People You May Know'}
           </h2>
 
           {loading ? (
@@ -438,13 +510,17 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
             </div>
           ) : filteredStudents.length === 0 ? (
             <div className="fb-card p-10 text-center">
-              <Users className="w-7 h-7 text-[#65676B] mx-auto mb-2" />
+              <FbFriendsIcon active className="w-7 h-7 text-[#65676B] mx-auto mb-2" />
               <p className="text-sm font-medium text-[#050505]">
                 {subTab === 'sent'
                   ? 'No outgoing friend requests.'
-                  : subTab === 'suggestions'
-                    ? 'You are connected with everyone shown!'
-                    : 'No classmates found.'}
+                  : subTab === 'following'
+                    ? 'You are not following anyone yet.'
+                    : subTab === 'followers'
+                      ? 'No followers yet.'
+                      : subTab === 'suggestions'
+                        ? 'You are connected with everyone shown!'
+                        : 'No classmates found.'}
               </p>
             </div>
           ) : (
@@ -547,73 +623,108 @@ export const StudentDirectoryView: React.FC<StudentDirectoryViewProps> = ({
                             <AppleEmojiText text={s.bio} />
                           </p>
                         )}
+                        <p className="text-[11px] text-[#65676B] mt-2 font-medium">
+                          <span className="font-mono-tabular font-semibold text-[#050505]">
+                            {followerCounts[s.uid] || 0}
+                          </span>{' '}
+                          {(followerCounts[s.uid] || 0) === 1 ? 'follower' : 'followers'}
+                        </p>
                       </div>
                     </div>
 
-                    <div className="px-4 pb-4 pt-1">
-                      {!friendship ? (
-                        <motion.button
-                          type="button"
-                          whileTap={{ scale: 0.96 }}
-                          disabled={isBusy}
-                          onClick={() => runAction(pairId, () => onSendRequest(s.uid))}
-                          className="w-full h-11 sm:h-9 rounded-lg bg-[#E7F3FF] text-[#1877F2] hover:bg-[#DBEAFE] text-[13.5px] font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
-                        >
-                          <UserPlus className="w-4 h-4" />
-                          Add Friend
-                        </motion.button>
-                      ) : friendship.status === 'accepted' ? (
-                        <div className="grid grid-cols-2 gap-2">
+                    <div className="px-4 pb-4 pt-1 flex items-center gap-2">
+                      <div className="flex-1 min-w-0">
+                        {!friendship ? (
                           <motion.button
                             type="button"
                             whileTap={{ scale: 0.96 }}
-                            onClick={() => onMessageStudent(s)}
-                            className="h-11 sm:h-9 rounded-lg bg-[#1877F2] text-white hover:bg-[#166FE5] text-[13.5px] font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
+                            disabled={isBusy}
+                            onClick={() => runAction(pairId, () => onSendRequest(s.uid))}
+                            className="w-full h-11 sm:h-9 rounded-lg bg-[#E7F3FF] text-[#1877F2] hover:bg-[#DBEAFE] text-[13.5px] font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
                           >
-                            <MessageCircle className="w-4 h-4" />
-                            Message
+                            <FbAddFriendIcon className="w-4 h-4" />
+                            Add Friend
                           </motion.button>
+                        ) : friendship.status === 'accepted' ? (
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <motion.button
+                              type="button"
+                              whileTap={{ scale: 0.96 }}
+                              onClick={() => onMessageStudent(s)}
+                              className="h-11 sm:h-9 rounded-lg bg-[#1877F2] text-white hover:bg-[#166FE5] text-[13px] font-semibold transition-colors inline-flex items-center justify-center gap-1"
+                            >
+                              <FbMessengerIcon className="w-3.5 h-3.5" cutoutColor="#1877F2" />
+                              Message
+                            </motion.button>
+                            <motion.button
+                              type="button"
+                              whileTap={{ scale: 0.96 }}
+                              disabled={isBusy}
+                              onClick={() => runAction(pairId, () => onRemoveFriendship(pairId))}
+                              className="h-11 sm:h-9 rounded-lg bg-[#E7F3FF] text-[#1877F2] hover:bg-rose-50 hover:text-rose-600 text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1"
+                            >
+                              <FbFriendsCheckIcon className="w-3.5 h-3.5" />
+                              Friends
+                            </motion.button>
+                          </div>
+                        ) : friendship.requesterUid === currentUid ? (
                           <motion.button
                             type="button"
                             whileTap={{ scale: 0.96 }}
                             disabled={isBusy}
                             onClick={() => runAction(pairId, () => onRemoveFriendship(pairId))}
-                            className="h-11 sm:h-9 rounded-lg bg-[#E7F3FF] text-[#1877F2] hover:bg-rose-50 hover:text-rose-600 text-xs sm:text-sm font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
+                            className="w-full h-11 sm:h-9 rounded-lg bg-[#E4E6EB] text-[#050505] hover:bg-[#D8DADF] text-xs sm:text-sm font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
                           >
-                            <UserCheck className="w-4 h-4" />
-                            Friends
+                            <UserMinus className="w-4 h-4" />
+                            Cancel Request
                           </motion.button>
-                        </div>
-                      ) : friendship.requesterUid === currentUid ? (
+                        ) : (
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => runAction(pairId, () => onAcceptRequest(friendship))}
+                              className="h-11 sm:h-9 rounded-lg bg-[#1877F2] text-white text-xs font-semibold hover:bg-[#166FE5] transition-colors"
+                            >
+                              Confirm
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => runAction(pairId, () => onRemoveFriendship(pairId))}
+                              className="h-11 sm:h-9 rounded-lg bg-[#E4E6EB] text-[#050505] text-xs font-semibold hover:bg-[#D8DADF] transition-colors"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      {onToggleFollow && (
                         <motion.button
                           type="button"
                           whileTap={{ scale: 0.96 }}
-                          disabled={isBusy}
-                          onClick={() => runAction(pairId, () => onRemoveFriendship(pairId))}
-                          className="w-full h-11 sm:h-9 rounded-lg bg-[#E4E6EB] text-[#050505] hover:bg-[#D8DADF] text-xs sm:text-sm font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
+                          disabled={busyFollowUid === s.uid}
+                          onClick={() => void runFollowAction(s)}
+                          title={myFollowingUids.has(s.uid) ? 'Following — tap to unfollow' : 'Follow'}
+                          className={`h-11 sm:h-9 px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1 shrink-0 transition-colors ${
+                            myFollowingUids.has(s.uid)
+                              ? 'bg-[#E4E6EB] text-[#050505] hover:bg-[#D8DADF]'
+                              : 'bg-[#1877F2] text-white hover:bg-[#166FE5]'
+                          }`}
                         >
-                          <UserMinus className="w-4 h-4" />
-                          Cancel Request
+                          {myFollowingUids.has(s.uid) ? (
+                            <>
+                              <FbFollowingIcon className="w-3.5 h-3.5 text-[#1877F2]" />
+                              <span>Following</span>
+                            </>
+                          ) : (
+                            <>
+                              <FbFollowIcon className="w-3.5 h-3.5" />
+                              <span>Follow</span>
+                            </>
+                          )}
                         </motion.button>
-                      ) : (
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => runAction(pairId, () => onAcceptRequest(friendship))}
-                            className="h-11 sm:h-9 rounded-lg bg-[#1877F2] text-white text-xs sm:text-sm font-semibold hover:bg-[#166FE5] transition-colors"
-                          >
-                            Confirm
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => runAction(pairId, () => onRemoveFriendship(pairId))}
-                            className="h-11 sm:h-9 rounded-lg bg-[#E4E6EB] text-[#050505] text-xs sm:text-sm font-semibold hover:bg-[#D8DADF] transition-colors"
-                          >
-                            Delete
-                          </button>
-                        </div>
                       )}
                     </div>
                   </motion.div>

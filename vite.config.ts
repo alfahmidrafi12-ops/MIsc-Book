@@ -13,16 +13,13 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: [
+          'assets/aistudio/Dynamic_Blue_M_App_Icon_fb01965c.png',
           'favicon.svg',
-          'apple-touch-icon.png',
-          'pwa-192x192.png',
-          'pwa-512x512.png',
-          'pwa-maskable-512x512.png',
         ],
         manifest: {
           id: '/',
           name: 'MISC Students Book',
-          short_name: 'MISC Book',
+          short_name: 'MBook',
           description:
             'A modern school social platform for students to share photos, unlimited video reels, chat with friends, and connect with classmates.',
           theme_color: '#1877F2',
@@ -33,19 +30,13 @@ export default defineConfig(() => {
           scope: '/',
           icons: [
             {
-              src: '/pwa-192x192.png',
-              sizes: '192x192',
+              src: '/assets/aistudio/Dynamic_Blue_M_App_Icon_fb01965c.png',
+              sizes: '192x192 512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-maskable-512x512.png',
+              src: '/assets/aistudio/Dynamic_Blue_M_App_Icon_fb01965c.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
@@ -129,6 +120,19 @@ export default defineConfig(() => {
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),
+      },
+    },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return;
+            if (id.includes('firebase')) return 'vendor-firebase';
+            if (id.includes('motion') || id.includes('framer-motion')) return 'vendor-motion';
+            if (id.includes('lucide-react')) return 'vendor-icons';
+            if (id.includes('react-dom') || id.includes('/react/')) return 'vendor-react';
+          },
+        },
       },
     },
     server: {

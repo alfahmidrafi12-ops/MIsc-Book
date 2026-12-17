@@ -1,20 +1,14 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   BarChart3,
-  Bookmark,
   Check,
   ChevronRight,
   Eye,
-  Globe,
   MapPin,
-  MessageCircle,
   MoreHorizontal,
   Pencil,
-  Share2,
-  ThumbsUp,
   Trash2,
-  Users,
   X,
   Zap,
 } from 'lucide-react';
@@ -37,6 +31,14 @@ import { AssetImage } from './AssetImage';
 import { MediaRenderer } from './MediaRenderer';
 import { VerifiedBadge } from './VerifiedBadge';
 import { AppleEmoji, AppleEmojiText } from './AppleEmoji';
+import {
+  FbCommentIcon,
+  FbGlobeIcon,
+  FbGroupsIcon,
+  FbSavedIcon,
+  FbShareIcon,
+  FbThumbUpIcon,
+} from './FacebookIcons';
 
 interface PostCardProps {
   post: CampusPost;
@@ -45,6 +47,8 @@ interface PostCardProps {
   authorVerified?: boolean;
   userReaction?: ReactionType;
   isSaved: boolean;
+  isFollowing?: boolean;
+  onToggleFollow?: (targetUid: string) => Promise<void>;
   onReact: (post: CampusPost, nextReaction: ReactionType | null) => Promise<void>;
   onToggleSave: (postId: string) => Promise<void>;
   onOpenComments: (post: CampusPost) => void;
@@ -58,13 +62,15 @@ interface PostCardProps {
   index?: number;
 }
 
-export const PostCard: React.FC<PostCardProps> = ({
+export const PostCard: React.FC<PostCardProps> = memo(({
   post,
   currentUid,
   isAdmin = false,
   authorVerified = false,
   userReaction,
   isSaved,
+  isFollowing = false,
+  onToggleFollow,
   onReact,
   onToggleSave,
   onOpenComments,
@@ -86,6 +92,7 @@ export const PostCard: React.FC<PostCardProps> = ({
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busyReact, setBusyReact] = useState(false);
+  const [busyFollow, setBusyFollow] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
 
   // Interactive Campus Poll state
@@ -280,6 +287,31 @@ export const PostCard: React.FC<PostCardProps> = ({
                 {authorVerified && <VerifiedBadge size="xs" />}
               </button>
 
+              {!isAuthor && onToggleFollow && !post.groupName && (
+                <span className="inline-flex items-center gap-1">
+                  <span className="text-[#65676B]" aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    disabled={busyFollow}
+                    onClick={async () => {
+                      setBusyFollow(true);
+                      try {
+                        await onToggleFollow(post.authorUid);
+                      } finally {
+                        setBusyFollow(false);
+                      }
+                    }}
+                    className={`text-[14px] font-semibold transition-colors ${
+                      isFollowing
+                        ? 'text-[#65676B] hover:text-[#050505]'
+                        : 'text-[#1877F2] hover:underline'
+                    }`}
+                  >
+                    {isFollowing ? 'Following' : 'Follow'}
+                  </button>
+                </span>
+              )}
+
               {post.groupName && post.groupId && (
                 <span className="inline-flex items-center gap-0.5 text-[14px] text-[#65676B]">
                   <ChevronRight className="w-3.5 h-3.5 shrink-0" />
@@ -288,7 +320,7 @@ export const PostCard: React.FC<PostCardProps> = ({
                     onClick={() => onOpenGroup?.(post.groupId!)}
                     className="font-semibold text-[#050505] hover:underline inline-flex items-center gap-1 truncate max-w-[160px]"
                   >
-                    <Users className="w-3.5 h-3.5 text-[#1877F2] shrink-0" />
+                    <FbGroupsIcon active className="w-3.5 h-3.5 text-[#1877F2] shrink-0" />
                     <span className="truncate">{post.groupName}</span>
                   </button>
                 </span>
@@ -344,7 +376,7 @@ export const PostCard: React.FC<PostCardProps> = ({
               <span aria-hidden="true">·</span>
               <span>{formatRelativeTime(post.createdAt)}</span>
               <span aria-hidden="true">·</span>
-              <Globe className="w-3 h-3 inline-block shrink-0" aria-label="Campus audience" />
+              <FbGlobeIcon className="w-3 h-3 inline-block shrink-0" />
               {post.isBoosted && (
                 <>
                   <span aria-hidden="true">·</span>
@@ -371,7 +403,7 @@ export const PostCard: React.FC<PostCardProps> = ({
                 : 'text-[#65676B] hover:text-[#050505] hover:bg-[#F0F2F5]'
             }`}
           >
-            <Bookmark className={`w-[18px] h-[18px] ${isSaved ? 'fill-[#1877F2]' : ''}`} />
+            <FbSavedIcon active={isSaved} className="w-[18px] h-[18px]" />
           </button>
 
           <div ref={menuContainerRef} className="relative">
@@ -404,9 +436,10 @@ export const PostCard: React.FC<PostCardProps> = ({
                     }}
                     className="w-full px-3 py-2.5 rounded-lg hover:bg-[#F0F2F5] flex items-center gap-2.5 text-left text-[13.5px] font-semibold text-[#050505]"
                   >
-                    <Bookmark
+                    <FbSavedIcon
+                      active={isSaved}
                       className={`w-4 h-4 shrink-0 ${
-                        isSaved ? 'fill-[#1877F2] text-[#1877F2]' : 'text-[#65676B]'
+                        isSaved ? 'text-[#1877F2]' : 'text-[#65676B]'
                       }`}
                     />
                     <span>{isSaved ? 'Unsave post' : 'Save post'}</span>
@@ -702,7 +735,7 @@ export const PostCard: React.FC<PostCardProps> = ({
             ) : (
               <>
                 <span className="relative z-10 w-[18px] h-[18px] rounded-full bg-gradient-to-tr from-[#1877F2] to-[#4599FF] text-white inline-flex items-center justify-center ring-2 ring-white">
-                  <ThumbsUp className="w-2.5 h-2.5 fill-white" />
+                  <FbThumbUpIcon active className="w-2.5 h-2.5" />
                 </span>
                 {post.likesCount > 1 && (
                   <span className="relative z-0 w-[18px] h-[18px] rounded-full bg-[#F33E58] text-white inline-flex items-center justify-center ring-2 ring-white text-[10px]">
@@ -824,7 +857,7 @@ export const PostCard: React.FC<PostCardProps> = ({
               </>
             ) : (
               <>
-                <ThumbsUp className="w-[18px] h-[18px] shrink-0" />
+                <FbThumbUpIcon className="w-[19px] h-[19px] shrink-0" />
                 <span>Like</span>
               </>
             )}
@@ -837,7 +870,7 @@ export const PostCard: React.FC<PostCardProps> = ({
           onClick={() => onOpenComments(post)}
           className="min-h-[44px] rounded-md inline-flex items-center justify-center gap-1.5 sm:gap-2 px-1 text-[13px] sm:text-[14px] font-semibold text-[#65676B] hover:bg-[#F0F2F5] hover:text-[#050505] transition-colors whitespace-nowrap"
         >
-          <MessageCircle className="w-[18px] h-[18px] shrink-0" />
+          <FbCommentIcon className="w-[19px] h-[19px] shrink-0" />
           <span>Comment</span>
         </motion.button>
 
@@ -847,10 +880,12 @@ export const PostCard: React.FC<PostCardProps> = ({
           onClick={() => onOpenShare(post)}
           className="min-h-[44px] rounded-md inline-flex items-center justify-center gap-1.5 sm:gap-2 px-1 text-[13px] sm:text-[14px] font-semibold text-[#65676B] hover:bg-[#F0F2F5] hover:text-[#050505] transition-colors whitespace-nowrap"
         >
-          <Share2 className="w-[18px] h-[18px] shrink-0" />
+          <FbShareIcon className="w-[19px] h-[19px] shrink-0" />
           <span>Share</span>
         </motion.button>
       </div>
     </motion.article>
   );
-};
+});
+
+PostCard.displayName = 'PostCard';

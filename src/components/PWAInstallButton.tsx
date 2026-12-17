@@ -103,12 +103,14 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <img
-                    src={CAMPUS_LOGO_PATH}
-                    alt="MISC Students Book"
-                    referrerPolicy="no-referrer"
-                    className="w-11 h-11 rounded-2xl object-cover border border-[#E4E6EB]"
-                  />
+                  <span className="w-11 h-11 rounded-2xl overflow-hidden bg-[#003DFF] shrink-0 flex items-center justify-center shadow-xs">
+                    <img
+                      src={CAMPUS_LOGO_PATH}
+                      alt="MISC Students Book"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover scale-[1.14]"
+                    />
+                  </span>
                   <div>
                     <h3 className="font-display text-lg font-bold text-[#050505]">
                       Install MISC Students Book

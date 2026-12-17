@@ -790,11 +790,13 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               {/* Admin Top Header */}
               <header className="px-5 py-3.5 bg-white border-b border-[#E4E6EB] flex items-center justify-between gap-3 shrink-0">
                 <div className="flex items-center gap-3 min-w-0">
-                  <img
-                    src={CAMPUS_LOGO_PATH}
-                    alt="MISC Students Book"
-                    className="w-9 h-9 rounded-xl border border-[#E4E6EB] object-cover shrink-0"
-                  />
+                  <span className="w-9 h-9 rounded-xl overflow-hidden bg-[#003DFF] shrink-0 flex items-center justify-center shadow-xs">
+                    <img
+                      src={CAMPUS_LOGO_PATH}
+                      alt="MISC Students Book"
+                      className="w-full h-full object-cover scale-[1.14]"
+                    />
+                  </span>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <h2 className="font-display text-base sm:text-lg font-bold text-[#050505] truncate">

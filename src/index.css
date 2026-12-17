@@ -86,7 +86,7 @@
   border-left: 0;
   border-right: 0;
   border-radius: 0;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
 @media (min-width: 640px) {
@@ -98,17 +98,35 @@
 }
 
 .fb-card-hover {
-  will-change: transform;
   transition:
-    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
     border-color 220ms ease;
 }
 
 @media (hover: hover) {
   .fb-card-hover:hover {
-    box-shadow: 0 4px 14px -2px rgba(0, 0, 0, 0.1), 0 1px 3px rgba(0, 0, 0, 0.06);
+    box-shadow: 0 4px 14px -2px rgba(0, 0, 0, 0.09), 0 1px 3px rgba(0, 0, 0, 0.06);
     border-color: #D0D4DB;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #BCC0C4;
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #8D949E;
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
   }
 }
 
@@ -135,7 +153,7 @@
 }
 
 .skeleton-shimmer {
-  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background: linear-gradient(90deg, #F0F2F5 25%, #E4E6EB 50%, #F0F2F5 75%);
   background-size: 200% 100%;
   animation: shimmerSlide 1.35s ease-in-out infinite;
 }

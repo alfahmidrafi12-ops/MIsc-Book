@@ -221,13 +221,33 @@
         "actorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "actorName": { "type": "string", "minLength": 2, "maxLength": 80 },
         "actorAvatarUrl": { "type": "string", "maxLength": 500 },
-        "type": { "type": "string", "enum": ["like", "comment", "share", "friend_request", "friend_accept", "message"] },
+        "type": { "type": "string", "enum": ["like", "comment", "share", "friend_request", "friend_accept", "follow", "message"] },
         "postId": { "type": "string", "maxLength": 128 },
         "previewText": { "type": "string", "maxLength": 140 },
         "read": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "recipientUid", "actorUid", "actorName", "actorAvatarUrl", "type", "postId", "previewText", "read", "createdAt"]
+    },
+    "FollowRecord": {
+      "title": "FollowRecord",
+      "description": "One-way Facebook-style follow relationship between a follower student and target creator/student.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "followerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "followerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "followerAvatarUrl": { "type": "string", "maxLength": 500 },
+        "targetName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "targetAvatarUrl": { "type": "string", "maxLength": 500 },
+        "visibility": { "type": "string", "enum": ["campus"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "followerUid", "targetUid", "followerName", "followerAvatarUrl",
+        "targetName", "targetAvatarUrl", "visibility", "createdAt"
+      ]
     },
     "ChatThread": {
       "title": "ChatThread",
@@ -414,6 +434,10 @@
     "/friendships/{pairId}": {
       "schema": { "$ref": "#/entities/Friendship" },
       "description": "Friend requests and friendships between students."
+    },
+    "/follows/{followId}": {
+      "schema": { "$ref": "#/entities/FollowRecord" },
+      "description": "One-way student follow relationships for followers and following counts."
     },
     "/chats/{pairId}": {
       "schema": { "$ref": "#/entities/ChatThread" },

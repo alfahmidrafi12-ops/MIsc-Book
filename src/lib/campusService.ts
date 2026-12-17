@@ -34,6 +34,7 @@ import {
   ChatMessage,
   ChatReplyRef,
   ChatThread,
+  FollowRecord,
   Friendship,
   PollVoteRecord,
   PostComment,
@@ -49,7 +50,13 @@ import {
 } from '../types/campus';
 import { deleteServerVideo, generateSafeId, setCachedMedia } from './mediaPipeline';
 
-export async function signInWithGoogle(): Promise<User> {
+export async function signInWithGoogle(loginHint?: string): Promise<User> {
+  const trimmedHint = loginHint?.trim();
+  googleProvider.setCustomParameters(
+    trimmedHint && trimmedHint.includes('@')
+      ? { prompt: 'select_account', login_hint: trimmedHint }
+      : { prompt: 'select_account' }
+  );
   const result = await signInWithPopup(auth, googleProvider);
   return result.user;
 }
@@ -1132,6 +1139,92 @@ export async function removeFriendship(pairId: string): Promise<void> {
     const batch = writeBatch(db);
     batch.delete(doc(db, 'friendships', pairId));
     await withTimeout(batch.commit(), 12_000, 'Updating friendship timed out.');
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ------------------------------------------------------------------
+// Facebook-Style Follow & Followers System
+// ------------------------------------------------------------------
+export function getFollowId(followerUid: string, targetUid: string): string {
+  return `${followerUid}__${targetUid}`;
+}
+
+export function subscribeCampusFollows(
+  onData: (follows: FollowRecord[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const path = 'follows';
+  const q = query(
+    collection(db, 'follows'),
+    where('visibility', '==', 'campus'),
+    limit(500)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map((d) => d.data() as FollowRecord);
+      items.sort((a, b) => getTimestampMillis(b.createdAt) - getTimestampMillis(a.createdAt));
+      onData(items);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        if (onError && wrapped instanceof Error) {
+          onError(wrapped);
+        }
+      }
+    }
+  );
+}
+
+export async function followStudent(
+  me: StudentProfile,
+  target: StudentProfile
+): Promise<void> {
+  if (!me.uid || !target.uid || me.uid === target.uid) return;
+  const followId = getFollowId(me.uid, target.uid);
+  const path = `follows/${followId}`;
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'follows', followId), {
+      id: followId,
+      followerUid: me.uid,
+      targetUid: target.uid,
+      followerName: (me.fullName || 'Student').trim().slice(0, SCHEMA_LIMITS.fullNameMax) || 'Student',
+      followerAvatarUrl: (me.avatarUrl || CAMPUS_LOGO_PATH).slice(0, 500),
+      targetName: (target.fullName || 'Student').trim().slice(0, SCHEMA_LIMITS.fullNameMax) || 'Student',
+      targetAvatarUrl: (target.avatarUrl || CAMPUS_LOGO_PATH).slice(0, 500),
+      visibility: 'campus',
+      createdAt: serverTimestamp(),
+    });
+    await withTimeout(batch.commit(), 10_000, 'Follow action timed out. Please try again.');
+
+    void createNotificationSafe(
+      target.uid,
+      me,
+      'follow',
+      '',
+      'Started following you'
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function unfollowStudent(
+  followerUid: string,
+  targetUid: string
+): Promise<void> {
+  if (!followerUid || !targetUid || followerUid === targetUid) return;
+  const followId = getFollowId(followerUid, targetUid);
+  const path = `follows/${followId}`;
+  try {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'follows', followId));
+    await withTimeout(batch.commit(), 10_000, 'Unfollow action timed out. Please try again.');
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

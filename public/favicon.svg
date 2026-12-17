@@ -1,24 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
-  <defs>
-    <linearGradient id="fbBlueGrad" x1="16" y1="12" x2="112" y2="116" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#2D88FF" />
-      <stop offset="100%" stop-color="#1877F2" />
-    </linearGradient>
-  </defs>
-  <rect x="4" y="4" width="120" height="120" rx="34" fill="url(#fbBlueGrad)" />
+  <rect x="4" y="4" width="120" height="120" rx="34" fill="#003DFF" />
   <path
-    d="M64 26L28 41.5L64 57L100 41.5L64 26Z"
+    d="M27 89V42C27 37 31 34 36 34H42C45 34 48 35.5 50 38L64 55L78 38C80 35.5 83 34 86 34H92C97 34 101 37 101 42V55L85 62V53L67 74C65.4 75.8 62.6 75.8 61 74L43 53V82L27 89Z"
     fill="#FFFFFF"
   />
   <path
-    d="M93 46V62"
-    stroke="#FFFFFF"
-    stroke-width="4.5"
-    stroke-linecap="round"
-  />
-  <circle cx="93" cy="65" r="3.5" fill="#E7F3FF" />
-  <path
-    d="M34 95V62C34 59.5 36.5 58 38.8 59.2L64 72L89.2 59.2C91.5 58 94 59.5 94 62V95C94 97.2 92.2 99 90 99H81.5C79.3 99 77.5 97.2 77.5 95V76.5L67.6 81.8C65.3 83 62.7 83 60.4 81.8L50.5 76.5V95C50.5 97.2 48.7 99 46.5 99H38C35.8 99 34 97.2 34 95Z"
+    d="M21 91C50 84 82 67 113 44C97 59 73 76 47 89L87 69L101 62V95L85 87V77C63 87 40 91 21 91Z"
     fill="#FFFFFF"
   />
 </svg>

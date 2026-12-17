@@ -1,34 +1,69 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { User } from 'firebase/auth';
-import { Loader2, LogOut } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { CAMPUS_LOGO_PATH, SCHEMA_LIMITS, StudentProfile } from '../types/campus';
 import { createStudentOnboarding } from '../lib/campusService';
 import { getReadableErrorMessage } from '../lib/firebase';
+import type { SignupDraft } from './LandingView';
 
 interface OnboardingModalProps {
   user: User;
+  initialDraft?: SignupDraft | null;
+  initialError?: string | null;
   onComplete: (profile: StudentProfile) => void;
   onSignOut: () => Promise<void>;
 }
 
+const QUICK_CLASSES = [
+  'Class 6',
+  'Class 7',
+  'Class 8',
+  'Class 9',
+  'Class 10',
+  'Class 11',
+  'Class 12',
+  'Undergraduate',
+  'Faculty / Staff',
+];
+
+function splitDisplayName(rawName: string): { first: string; last: string } {
+  const clean = rawName.trim();
+  if (!clean) return { first: '', last: '' };
+  const parts = clean.split(/\s+/);
+  if (parts.length === 1) return { first: parts[0], last: '' };
+  return {
+    first: parts[0],
+    last: parts.slice(1).join(' '),
+  };
+}
+
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   user,
+  initialDraft = null,
+  initialError = null,
   onComplete,
   onSignOut,
 }) => {
-  const [fullName, setFullName] = useState(user.displayName || '');
-  const [username, setUsername] = useState('');
-  const [schoolId, setSchoolId] = useState('');
-  const [gradeClass, setGradeClass] = useState('');
-  const [section, setSection] = useState('');
-  const [bio, setBio] = useState('');
+  const seedNames = splitDisplayName(initialDraft?.fullName || user.displayName || '');
+  const [firstName, setFirstName] = useState(seedNames.first);
+  const [surname, setSurname] = useState(seedNames.last);
+  const [username, setUsername] = useState(initialDraft?.username || '');
+  const [schoolId, setSchoolId] = useState(initialDraft?.schoolId || '');
+  const [gradeClass, setGradeClass] = useState(initialDraft?.gradeClass || '');
+  const [section, setSection] = useState(initialDraft?.section || '');
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    const fullName = `${firstName.trim()} ${surname.trim()}`.trim();
+    if (firstName.trim().length < SCHEMA_LIMITS.fullNameMin) {
+      setError('Please enter your first name.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const profile = await createStudentOnboarding(user, {
@@ -37,201 +72,180 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         schoolId,
         gradeClass,
         section,
-        bio,
+        bio: '',
       });
       onComplete(profile);
     } catch (err) {
-      setError(getReadableErrorMessage(err, 'Could not save your student profile.'));
+      setError(getReadableErrorMessage(err, 'Could not create your account.'));
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#F0F2F5] flex items-center justify-center p-4 sm:p-6">
-      <motion.div
-        initial={{ opacity: 0, y: 18, scale: 0.97 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ type: 'spring', stiffness: 320, damping: 26 }}
-        className="w-full max-w-xl bg-white border border-slate-200 rounded-2xl shadow-lg overflow-hidden"
-      >
-        <div className="px-6 py-5 border-b border-slate-200 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+    <div className="min-h-screen bg-[#F0F2F5] flex flex-col justify-between">
+      <main className="flex-1 flex flex-col items-center justify-center px-4 py-8 sm:py-12">
+        <motion.div
+          initial={{ opacity: 0, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+          className="flex items-center justify-center gap-3 mb-5"
+        >
+          <span className="w-11 h-11 sm:w-12 sm:h-12 rounded-[13px] overflow-hidden bg-[#003DFF] shadow-[0_6px_16px_rgba(8,102,255,0.26)] shrink-0 flex items-center justify-center">
             <img
               src={CAMPUS_LOGO_PATH}
-              alt="MISC Students Book"
+              alt="MBook"
               referrerPolicy="no-referrer"
-              className="w-10 h-10 rounded-xl border border-[#E4E6EB] object-cover shrink-0"
+              className="w-full h-full object-cover scale-[1.14]"
             />
-            <div className="min-w-0">
-              <h1 className="font-display text-xl font-bold text-slate-900 truncate">
-                Set Up Your Student Profile
-              </h1>
-              <p className="text-xs text-slate-500 truncate">{user.email}</p>
-            </div>
+          </span>
+          <span className="font-display text-[40px] sm:text-[46px] font-extrabold tracking-[-0.045em] text-[#0866FF] leading-none lowercase select-none">
+            mbook
+          </span>
+        </motion.div>
+
+        <motion.div
+          initial={{ opacity: 0, y: 12, scale: 0.99 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+          className="w-full max-w-[432px] bg-white rounded-2xl shadow-[0_8px_28px_rgba(0,0,0,0.09),0_1px_3px_rgba(0,0,0,0.05)] border border-[#E4E6EB] overflow-hidden"
+        >
+          <div className="px-5 py-3.5 border-b border-[#DADDE1] text-center">
+            <h1 className="text-[24px] font-bold text-[#1C1E21] leading-tight">
+              Create a new account
+            </h1>
+            <p className="text-[14px] text-[#606770] mt-0.5">
+              It&apos;s quick and easy.
+            </p>
           </div>
 
-          <button
-            type="button"
-            onClick={onSignOut}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            Switch Account
-          </button>
-        </div>
+          <form onSubmit={handleSubmit} className="p-5 space-y-3">
+            {error && (
+              <div className="p-2.5 rounded-lg bg-[#FFEBE8] border border-[#DD3C10]/50 text-[13px] text-[#1C1E21]">
+                {error}
+              </div>
+            )}
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          {error && (
-            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-sm text-[#E41E3F]">
-              {error}
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="onb-name" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Full Name *
-              </label>
+            <div className="grid grid-cols-2 gap-2.5">
               <input
-                id="onb-name"
+                id="onb-first-name"
                 type="text"
                 required
                 minLength={SCHEMA_LIMITS.fullNameMin}
-                maxLength={SCHEMA_LIMITS.fullNameMax}
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                placeholder="e.g., Arian Rahman"
-                className="w-full h-11 px-3.5 rounded-xl border border-[#E4E6EB] bg-[#F0F2F5]/60 text-sm text-[#050505] focus:outline-none focus:bg-white focus:border-[#1877F2]"
+                maxLength={40}
+                value={firstName}
+                onChange={(e) => setFirstName(e.target.value)}
+                placeholder="First name"
+                className="w-full h-[42px] px-3 rounded-lg border border-[#CCD0D5] bg-[#F5F6F7] text-[15px] text-[#1C1E21] placeholder:text-[#8D949E] focus:outline-none focus:bg-white focus:border-[#0866FF]"
+              />
+              <input
+                id="onb-surname"
+                type="text"
+                maxLength={40}
+                value={surname}
+                onChange={(e) => setSurname(e.target.value)}
+                placeholder="Surname"
+                className="w-full h-[42px] px-3 rounded-lg border border-[#CCD0D5] bg-[#F5F6F7] text-[15px] text-[#1C1E21] placeholder:text-[#8D949E] focus:outline-none focus:bg-white focus:border-[#0866FF]"
               />
             </div>
 
-            <div>
-              <label
-                htmlFor="onb-username"
-                className="block text-xs font-semibold text-slate-700 mb-1.5"
-              >
-                Username (for Search)
-              </label>
-              <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-mono-tabular text-slate-400 pointer-events-none">
-                  @
-                </span>
+            <div className="relative">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[14px] font-mono-tabular text-[#606770] pointer-events-none">
+                @
+              </span>
+              <input
+                id="onb-username"
+                type="text"
+                maxLength={SCHEMA_LIMITS.usernameMax}
+                value={username}
+                onChange={(e) =>
+                  setUsername(
+                    e.target.value
+                      .replace(/^@+/, '')
+                      .toLowerCase()
+                      .replace(/\s+/g, '_')
+                      .replace(/[^a-z0-9_.]/g, '')
+                  )
+                }
+                placeholder="Username (optional)"
+                className="w-full h-[42px] pl-7 pr-3 rounded-lg border border-[#CCD0D5] bg-[#F5F6F7] text-[15px] text-[#1C1E21] placeholder:text-[#8D949E] focus:outline-none focus:bg-white focus:border-[#0866FF]"
+              />
+            </div>
+
+            <input
+              id="onb-school-id"
+              type="text"
+              required
+              minLength={SCHEMA_LIMITS.schoolIdMin}
+              maxLength={SCHEMA_LIMITS.schoolIdMax}
+              value={schoolId}
+              onChange={(e) => setSchoolId(e.target.value)}
+              placeholder="School ID"
+              className="w-full h-[42px] px-3 rounded-lg border border-[#CCD0D5] bg-[#F5F6F7] text-[15px] text-[#1C1E21] placeholder:text-[#8D949E] focus:outline-none focus:bg-white focus:border-[#0866FF]"
+            />
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
                 <input
-                  id="onb-username"
+                  id="onb-grade"
                   type="text"
-                  maxLength={SCHEMA_LIMITS.usernameMax}
-                  value={username}
-                  onChange={(e) =>
-                    setUsername(
-                      e.target.value
-                        .replace(/^@+/, '')
-                        .toLowerCase()
-                        .replace(/\s+/g, '_')
-                        .replace(/[^a-z0-9_.]/g, '')
-                    )
-                  }
-                  placeholder="arian_rahman"
-                  className="w-full h-11 pl-8 pr-3.5 rounded-xl border border-[#E4E6EB] bg-[#F0F2F5]/60 text-sm font-mono-tabular text-[#050505] focus:outline-none focus:bg-white focus:border-[#1877F2]"
+                  required
+                  list="onb-quick-classes"
+                  minLength={SCHEMA_LIMITS.gradeClassMin}
+                  maxLength={SCHEMA_LIMITS.gradeClassMax}
+                  value={gradeClass}
+                  onChange={(e) => setGradeClass(e.target.value)}
+                  placeholder="Class / Grade"
+                  className="w-full h-[42px] px-3 rounded-lg border border-[#CCD0D5] bg-white text-[15px] text-[#1C1E21] placeholder:text-[#8D949E] focus:outline-none focus:border-[#0866FF]"
                 />
+                <datalist id="onb-quick-classes">
+                  {QUICK_CLASSES.map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
               </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor="onb-school-id"
-                className="block text-xs font-semibold text-slate-700 mb-1.5"
-              >
-                School ID *
-              </label>
-              <input
-                id="onb-school-id"
-                type="text"
-                required
-                minLength={SCHEMA_LIMITS.schoolIdMin}
-                maxLength={SCHEMA_LIMITS.schoolIdMax}
-                value={schoolId}
-                onChange={(e) => setSchoolId(e.target.value)}
-                placeholder="e.g., MISC-2026-104"
-                className="w-full h-11 px-3.5 rounded-xl border border-[#E4E6EB] bg-[#F0F2F5]/60 text-sm font-mono-tabular text-[#050505] focus:outline-none focus:bg-white focus:border-[#1877F2]"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="onb-grade" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Class / Grade *
-              </label>
-              <input
-                id="onb-grade"
-                type="text"
-                required
-                minLength={SCHEMA_LIMITS.gradeClassMin}
-                maxLength={SCHEMA_LIMITS.gradeClassMax}
-                value={gradeClass}
-                onChange={(e) => setGradeClass(e.target.value)}
-                placeholder="e.g., Class 10"
-                className="w-full h-11 px-3.5 rounded-xl border border-[#E4E6EB] bg-[#F0F2F5]/60 text-sm text-[#050505] focus:outline-none focus:bg-white focus:border-[#1877F2]"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="onb-section"
-                className="block text-xs font-semibold text-slate-700 mb-1.5"
-              >
-                Section
-              </label>
               <input
                 id="onb-section"
                 type="text"
                 maxLength={SCHEMA_LIMITS.sectionMax}
                 value={section}
                 onChange={(e) => setSection(e.target.value)}
-                placeholder="e.g., Section A"
-                className="w-full h-11 px-3.5 rounded-xl border border-[#E4E6EB] bg-[#F0F2F5]/60 text-sm text-[#050505] focus:outline-none focus:bg-white focus:border-[#1877F2]"
+                placeholder="Section"
+                className="w-full h-[42px] px-3 rounded-lg border border-[#CCD0D5] bg-white text-[15px] text-[#1C1E21] placeholder:text-[#8D949E] focus:outline-none focus:border-[#0866FF]"
               />
             </div>
-          </div>
 
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label htmlFor="onb-bio" className="text-xs font-semibold text-slate-700">
-                Bio
-              </label>
-              <span className="text-xs font-mono-tabular text-slate-400">
-                {bio.length}/{SCHEMA_LIMITS.bioMax}
-              </span>
+            <div className="pt-2 flex flex-col items-center gap-3">
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full h-[44px] rounded-xl bg-[#00A400] hover:bg-[#008F00] active:scale-[0.99] disabled:opacity-60 text-white text-[16px] font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Signing Up...</span>
+                  </>
+                ) : (
+                  <span>Sign Up</span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="text-[14px] text-[#0866FF] hover:underline font-medium cursor-pointer"
+              >
+                Already have an account?
+              </button>
             </div>
-            <textarea
-              id="onb-bio"
-              rows={3}
-              maxLength={SCHEMA_LIMITS.bioMax}
-              value={bio}
-              onChange={(e) => setBio(e.target.value)}
-              placeholder="Tell classmates about your interests, clubs, or favorite subjects..."
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#E4E6EB] bg-[#F0F2F5]/60 text-sm text-[#050505] focus:outline-none focus:bg-white focus:border-[#1877F2] resize-none"
-            />
-          </div>
+          </form>
+        </motion.div>
+      </main>
 
-          <div className="pt-2 flex items-center justify-end">
-            <motion.button
-              type="submit"
-              whileTap={{ scale: 0.97 }}
-              disabled={submitting}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#1877F2] text-white text-sm font-semibold hover:bg-[#166FE5] disabled:opacity-60 transition-colors min-h-[44px]"
-            >
-              {submitting ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Creating Profile...
-                </>
-              ) : (
-                'Continue to MISC Students Book'
-              )}
-            </motion.button>
-          </div>
-        </form>
-      </motion.div>
+      <footer className="py-4 text-center text-[12px] text-[#737373]">
+        MBook by alfahmid rafi
+      </footer>
     </div>
   );
 };

@@ -37,6 +37,8 @@ interface CampusGroupsViewProps {
   verifiedUids: Set<string>;
   userReactions: Record<string, ReactionType>;
   savedPostIds: Set<string>;
+  followingUids?: Set<string>;
+  onToggleFollow?: (targetUid: string) => Promise<void>;
   selectedGroupId: string | null;
   onSelectGroupId: (groupId: string | null) => void;
   onJoinGroup: (groupId: string) => Promise<void>;
@@ -90,6 +92,8 @@ export const CampusGroupsView: React.FC<CampusGroupsViewProps> = ({
   verifiedUids,
   userReactions,
   savedPostIds,
+  followingUids,
+  onToggleFollow,
   selectedGroupId,
   onSelectGroupId,
   onJoinGroup,
@@ -409,6 +413,8 @@ export const CampusGroupsView: React.FC<CampusGroupsViewProps> = ({
                 authorVerified={verifiedUids.has(post.authorUid)}
                 userReaction={userReactions[post.id]}
                 isSaved={savedPostIds.has(post.id)}
+                isFollowing={followingUids?.has(post.authorUid)}
+                onToggleFollow={onToggleFollow}
                 onReact={onReact}
                 onToggleSave={onToggleSave}
                 onOpenComments={onOpenComments}

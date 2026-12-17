@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import { Clapperboard, Plus, Sparkles } from 'lucide-react';
+import { Clapperboard, Plus } from 'lucide-react';
 import { CampusPost, POST_BG_PRESETS, StudentProfile } from '../types/campus';
 import { getTimestampMillis } from '../lib/campusService';
 import { getCachedMedia, loadMediaAssetUrl } from '../lib/mediaPipeline';
@@ -83,6 +83,8 @@ const StoryTileThumb: React.FC<{ post: CampusPost }> = ({ post }) => {
       <img
         src={imgSrc}
         alt={post.authorName}
+        loading="lazy"
+        decoding="async"
         referrerPolicy="no-referrer"
         className="w-full h-full object-cover group-hover:scale-[1.06] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
       />
@@ -197,19 +199,21 @@ export const StoriesStrip: React.FC<StoriesStripProps> = ({
         </motion.button>
 
         {authorCards.length === 0 ? (
-          <button
+          <motion.button
             type="button"
+            whileHover={{ y: -2 }}
+            whileTap={{ scale: 0.985 }}
             onClick={onCreateStoryOrReel}
-            className="flex-1 min-w-[190px] h-[156px] sm:h-44 rounded-2xl border border-dashed border-[#D0D4DB] bg-[#F8FAFC] hover:bg-[#E7F3FF]/50 hover:border-[#1877F2]/40 transition-colors px-4 flex flex-col items-center justify-center text-center gap-1.5"
+            className="flex-1 min-w-[196px] h-[156px] sm:h-44 rounded-2xl border border-[#E4E6EB] bg-gradient-to-br from-[#F0F2F5] via-white to-[#E7F3FF]/60 hover:border-[#1877F2]/40 hover:from-[#E7F3FF]/50 hover:to-[#E7F3FF]/80 transition-all px-4 flex flex-col items-center justify-center text-center gap-2 group"
           >
-            <span className="w-9 h-9 rounded-full bg-[#E7F3FF] text-[#1877F2] flex items-center justify-center">
-              <Sparkles className="w-4 h-4" />
+            <span className="w-10 h-10 rounded-full bg-[#E7F3FF] text-[#1877F2] flex items-center justify-center shadow-2xs group-hover:scale-110 transition-transform">
+              <Plus className="w-5 h-5" />
             </span>
-            <span className="text-xs font-semibold text-[#050505]">No active stories yet</span>
-            <span className="text-[11px] text-[#65676B]">
-              Share a 24-hour photo, video, or text story with classmates
+            <span className="text-[13px] font-bold text-[#050505]">Share a Campus Story</span>
+            <span className="text-[11px] text-[#65676B] max-w-[200px] leading-snug">
+              Post a 24-hour photo, video, or text update for classmates
             </span>
-          </button>
+          </motion.button>
         ) : (
           authorCards.map((card, idx) => {
             const post = card.cover;

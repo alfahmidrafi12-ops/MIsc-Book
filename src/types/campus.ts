@@ -20,7 +20,7 @@ export type ReactionType =
   | 'clap';
 export type AnnouncementPriority = 'info' | 'event' | 'urgent';
 
-export const CAMPUS_LOGO_PATH = '/favicon.svg';
+export const CAMPUS_LOGO_PATH = '/assets/aistudio/Dynamic_Blue_M_App_Icon_fb01965c.png';
 
 export const SHOWCASE_IMAGES = {
   robotics: '/src/assets/images/campus_robotics_showcase_1797162252756.jpg',
@@ -361,13 +361,25 @@ export interface Friendship {
   updatedAt: unknown;
 }
 
+export interface FollowRecord {
+  id: string;
+  followerUid: string;
+  targetUid: string;
+  followerName: string;
+  followerAvatarUrl: string;
+  targetName: string;
+  targetAvatarUrl: string;
+  visibility: 'campus';
+  createdAt: unknown;
+}
+
 export interface StudentNotification {
   id: string;
   recipientUid: string;
   actorUid: string;
   actorName: string;
   actorAvatarUrl: string;
-  type: 'like' | 'comment' | 'share' | 'friend_request' | 'friend_accept' | 'message';
+  type: 'like' | 'comment' | 'share' | 'friend_request' | 'friend_accept' | 'follow' | 'message';
   postId: string;
   previewText: string;
   read: boolean;

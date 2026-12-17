@@ -857,6 +857,8 @@ export const MediaRenderer: React.FC<MediaRendererProps> = ({
           <img
             src={src}
             alt={alt}
+            loading="lazy"
+            decoding="async"
             referrerPolicy="no-referrer"
             onError={() => setFailed(true)}
             className="w-full h-full object-contain rounded-xl"
@@ -870,11 +872,13 @@ export const MediaRenderer: React.FC<MediaRendererProps> = ({
     <button
       type="button"
       onClick={() => onImageClick?.(src)}
-      className={`group/media block w-full overflow-hidden bg-slate-100 ${frameClass} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1877F2]`}
+      className={`group/media block w-full overflow-hidden bg-[#F0F2F5] ${frameClass} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1877F2]`}
     >
       <img
         src={src}
         alt={alt}
+        loading="lazy"
+        decoding="async"
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
         className={`w-full ${compact ? 'max-h-72' : 'max-h-[560px]'} object-cover group-hover/media:scale-[1.02] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]`}
